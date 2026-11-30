@@ -16,6 +16,20 @@ Image extensions supported: jpg, jpeg, bmp, png, gif, tif, tiff, tga, ico, webp,
 
 ![](/.github/screen.webp)
 
+## Features
+
+- Browse the images of a folder in natural order, with the next one loaded in advance
+- Zoom from 10% to 1000%, fit to window or actual size, drag to pan, fullscreen
+- Animated GIF and WebP playback, and a picker for each size stored in an ICO file
+- Crop (free, original proportions, 1:1, 16:9, 16:10 or 4:3), rotate and flip
+- Save as JPEG, PNG, WebP, BMP, GIF, TIFF, TGA or JPEG XL, with adjustable JPEG and WebP quality. Animations stay animated in GIF and WebP
+- EXIF data and color profile kept when saving as JPEG, PNG or WebP
+- Copy and paste images through the clipboard, or drop a file on the window to open it
+- Print, delete to the recycle bin, and a file information panel
+- Light and dark themes, optional checkerboard behind transparent images
+- Available in English, French, German, Spanish, Italian, Portuguese (Brazil), Russian and Simplified Chinese
+- Added to the Windows "Open with" menu without changing your default apps
+
 ## How to build
 
 **Requirements**: Windows 10 1809 or later (x64) and the [Rust](https://rustup.rs/) stable toolchain for MSVC (Visual Studio Build Tools with the C++ workload). No license key is needed.
