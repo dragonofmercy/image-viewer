@@ -4,6 +4,7 @@ mod controller;
 mod crop;
 mod document;
 mod file_info;
+mod fonts;
 mod frame;
 mod geometry;
 mod image_host;
@@ -91,6 +92,7 @@ fn main() -> Result<(), slint::PlatformError> {
         default_backend()?;
     }
 
+    fonts::install_fallbacks();
     let ui = MainWindow::new()?;
     ui.set_title_text(window_title(None).into());
     let settings = Settings::app();
