@@ -2,8 +2,10 @@
 //! source draws the page with Direct2D, into DXGI surfaces for the preview and into an `ID2D1PrintControl` for the job.
 //! Same page as `print::print`, the `PrintDlgExW` path kept as the fallback.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use image::RgbaImage;
 use windows::Foundation::{Rect, TypedEventHandler};
@@ -17,7 +19,7 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGISurface};
 use windows::Win32::Graphics::Imaging::{CLSID_WICImagingFactory, IWICImagingFactory};
 use windows::Win32::Graphics::Printing::{FinalPageCount, IPrintPreviewDxgiPackageTarget};
 use windows::Win32::Storage::Xps::Printing::IPrintDocumentPackageTarget;
@@ -25,6 +27,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::WinRT::Printing::{IPrintDocumentPageSource, IPrintDocumentPageSource_Impl, IPrintManagerInterop, IPrintPreviewPageCollection, IPrintPreviewPageCollection_Impl};
 use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage};
 use windows::core::{Error, HSTRING, IInspectable, IUnknownImpl, Interface, Ref, Result, implement};
 
 use super::print::{PAGE_MARGIN_DIP, bgra_reduced, composite_on_white, layout_dip};
@@ -38,10 +41,14 @@ pub enum Outcome {
 }
 
 type Done = Arc<Mutex<Option<Box<dyn FnOnce(Outcome) + Send>>>>;
+type Token = Arc<Mutex<Option<i64>>>;
+
+/// Jobs being produced or spooled in this process: the app waits for them before exiting.
+static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
 
 thread_local! {
-    // The PrintTaskRequested registration of the print in progress: removed when its task is created, or by the next print.
-    static REQUESTED: Cell<Option<i64>> = const { Cell::new(None) };
+    // The PrintTaskRequested registration of the last print: its handler removes it on any thread, the next print removes a stale one.
+    static REQUESTED: RefCell<Option<Token>> = const { RefCell::new(None) };
     static QUEUE_READY: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -69,32 +76,35 @@ fn show(hwnd: HWND, pixels: RgbaImage, title: HSTRING, done: &Done) -> Result<()
     let interop = windows::core::factory::<PrintManager, IPrintManagerInterop>()?;
     // SAFETY: `hwnd` is the app's live top-level window, on this thread.
     let manager: PrintManager = unsafe { interop.GetForWindow(hwnd) }?;
-    if let Some(token) = REQUESTED.take() {
-        let _ = manager.RemovePrintTaskRequested(token);
+    if let Some(stale) = REQUESTED.take() {
+        unregister(&manager, &stale);
     }
-    let pixels = Arc::new(Mutex::new(Pixels { image: pixels, flat: false }));
+    let token: Token = Arc::default();
+    // Taken on the first call: a handler left registered holds no picture.
+    let pixels = Mutex::new(Some(Arc::new(Mutex::new(Pixels { image: pixels, flat: false }))));
     let task_done = done.clone();
+    let handler_token = token.clone();
     let handler = TypedEventHandler::<PrintManager, PrintTaskRequestedEventArgs>::new(move |sender, args| {
         // One task per print: a later print UI must not raise this handler next to its own.
-        if let (Some(token), Ok(manager)) = (REQUESTED.take(), sender.ok()) {
-            let _ = manager.RemovePrintTaskRequested(token);
+        if let Ok(manager) = sender.ok() {
+            unregister(manager, &handler_token);
         }
-        let created = create_task(args.ok()?, &title, &pixels, dpi, &task_done);
+        let pixels = lock(&pixels).take().ok_or_else(|| Error::from(E_UNEXPECTED))?;
+        let created = create_task(args.ok()?, &title, pixels, dpi, &task_done);
         if let Err(e) = &created {
             finish(&task_done, Outcome::Failed(format!("cannot create the print task: {}", e.message())));
         }
         created
     });
-    REQUESTED.set(Some(manager.PrintTaskRequested(&handler)?));
+    *lock(&token) = Some(manager.PrintTaskRequested(&handler)?);
+    REQUESTED.set(Some(token.clone()));
     // windows-future is not a direct dependency: its async type is named through `ShowPrintUIAsync`, which returns the same one.
     // SAFETY: as above.
     let shown = same_type(PrintManager::ShowPrintUIAsync, unsafe { interop.ShowPrintUIForWindowAsync(hwnd) });
     let shown = match shown {
         Ok(op) => op,
         Err(e) => {
-            if let Some(token) = REQUESTED.take() {
-                let _ = manager.RemovePrintTaskRequested(token);
-            }
+            unregister(&manager, &token);
             return Err(e);
         }
     };
@@ -116,17 +126,55 @@ fn show(hwnd: HWND, pixels: RgbaImage, title: HSTRING, done: &Done) -> Result<()
     Ok(())
 }
 
+fn unregister(manager: &PrintManager, token: &Token) {
+    let taken = lock(token).take();
+    if let Some(token) = taken {
+        let _ = manager.RemovePrintTaskRequested(token);
+    }
+}
+
+/// After the event loop: lets jobs still being produced or spooled finish, up to `limit`. Returns at once when none is.
+pub fn wait_for_jobs(limit: Duration) {
+    let end = Instant::now() + limit;
+    while IN_FLIGHT.load(Ordering::SeqCst) > 0 && Instant::now() < end {
+        // SAFETY: plain message pump on this thread; the print system may report through its queue.
+        unsafe {
+            MsgWaitForMultipleObjects(None, false, 100, QS_ALLINPUT);
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    }
+}
+
+/// Counts a job in flight once, from its first `MakeDocument` until it ends.
+fn job_started(job: &AtomicBool) {
+    if !job.swap(true, Ordering::SeqCst) {
+        IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn job_ended(job: &AtomicBool) {
+    if job.swap(false, Ordering::SeqCst) {
+        IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 fn same_type<T>(_: fn() -> Result<T>, value: Result<T>) -> Result<T> {
     value
 }
 
 /// The print task, its source and its completion.
-fn create_task(args: &PrintTaskRequestedEventArgs, title: &HSTRING, pixels: &Arc<Mutex<Pixels>>, dpi: f32, done: &Done) -> Result<()> {
-    let pixels = pixels.clone();
+fn create_task(args: &PrintTaskRequestedEventArgs, title: &HSTRING, pixels: Arc<Mutex<Pixels>>, dpi: f32, done: &Done) -> Result<()> {
+    let job = Arc::new(AtomicBool::new(false));
+    let source_job = job.clone();
     let source_requested = PrintTaskSourceRequestedHandler::new(move |args| {
         let source: IPrintDocumentSource = Source {
             pixels: pixels.clone(),
             dpi,
+            job: source_job.clone(),
             state: Mutex::new(State::default()),
         }
         .into();
@@ -135,6 +183,7 @@ fn create_task(args: &PrintTaskRequestedEventArgs, title: &HSTRING, pixels: &Arc
     let task = args.Request()?.CreatePrintTask(title, &source_requested)?;
     let done = done.clone();
     task.Completed(&TypedEventHandler::<_, PrintTaskCompletedEventArgs>::new(move |_, args| {
+        job_ended(&job);
         let result = args.ok().and_then(|a| a.Completion());
         finish(&done, result.map_or_else(|e| Outcome::Failed(e.message()), outcome));
         Ok(())
@@ -228,6 +277,8 @@ struct Source {
     pixels: Arc<Mutex<Pixels>>,
     /// Display DPI of the owner window, for crisp preview surfaces.
     dpi: f32,
+    /// In flight from the first `MakeDocument` until the task completes (or the document fails).
+    job: Arc<AtomicBool>,
     state: Mutex<State>,
 }
 
@@ -243,14 +294,24 @@ impl IPrintDocumentPageSource_Impl for Source_Impl {
     }
 
     fn MakeDocument(&self, options: Ref<IInspectable>, target: Ref<IPrintDocumentPackageTarget>) -> Result<()> {
+        job_started(&self.job);
+        let made = self.make_document(options, target);
+        if let Err(e) = &made {
+            // No page goes out: nothing to wait for at exit.
+            job_ended(&self.job);
+            eprintln!("cannot print the image: {}", e.message());
+        }
+        made
+    }
+}
+
+impl Source_Impl {
+    fn make_document(&self, options: Ref<IInspectable>, target: Ref<IPrintDocumentPackageTarget>) -> Result<()> {
         let page = options.ok()?.cast::<PrintTaskOptions>()?.GetPageDescription(1)?;
         let mut state = lock(&self.state);
         let made = self.print(&mut state, &page, target.ok()?);
         // The job is out: the device is not needed any more.
         state.ctx = None;
-        if let Err(e) = &made {
-            eprintln!("cannot print the image: {}", e.message());
-        }
         made
     }
 }
@@ -259,9 +320,13 @@ impl IPrintPreviewPageCollection_Impl for Source_Impl {
     fn Paginate(&self, _current: u32, options: Ref<IInspectable>) -> Result<()> {
         // Called again when the paper or the orientation changes: the preview is laid out anew.
         let page = options.ok()?.cast::<PrintTaskOptions>()?.GetPageDescription(1)?;
-        let mut state = lock(&self.state);
-        state.page = Some(page);
-        let Some(preview) = &state.preview else { return Ok(()) };
+        let preview = {
+            let mut state = lock(&self.state);
+            state.page = Some(page);
+            state.preview.clone()
+        };
+        // Outside the lock: the print system may call back into MakePage from these.
+        let Some(preview) = preview else { return Ok(()) };
         // SAFETY: the preview target stays valid while the print UI holds this source.
         unsafe {
             preview.SetJobPageCount(FinalPageCount, 1)?;
@@ -270,25 +335,32 @@ impl IPrintPreviewPageCollection_Impl for Source_Impl {
     }
 
     fn MakePage(&self, _page: u32, width: f32, height: f32) -> Result<()> {
+        let Some((preview, surface)) = self.draw_preview(width, height)? else { return Ok(()) };
+        // SAFETY: the surface is ours and no longer drawn to; outside the lock, the print system may call back from here.
+        unsafe { preview.DrawPage(1, &surface, self.dpi, self.dpi) }
+    }
+}
+
+impl Source_Impl {
+    /// The preview page drawn into a new surface, under the state lock.
+    fn draw_preview(&self, width: f32, height: f32) -> Result<Option<(IPrintPreviewDxgiPackageTarget, IDXGISurface)>> {
         let mut state = lock(&self.state);
-        let (Some(page), Some(preview)) = (state.page, state.preview.clone()) else { return Ok(()) };
+        let (Some(page), Some(preview)) = (state.page, state.preview.clone()) else { return Ok(None) };
         let ctx = state.ctx()?;
         // SAFETY: the context and the target bitmap are used under the state lock, by this thread only.
         unsafe {
             let page_dip = (page.PageSize.Width, page.PageSize.Height);
-            let Some((size, dpi)) = preview_target(page_dip, (width, height), self.dpi, ctx.GetMaximumBitmapSize()) else { return Ok(()) };
+            let Some((size, dpi)) = preview_target(page_dip, (width, height), self.dpi, ctx.GetMaximumBitmapSize()) else { return Ok(None) };
             let target = ctx.CreateBitmap(D2D_SIZE_U { width: size.0, height: size.1 }, None, 0, &bitmap_props(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, (self.dpi, self.dpi)))?;
             ctx.SetTarget(&target);
             ctx.SetDpi(dpi.0, dpi.1);
             let drawn = draw_page(&ctx, &mut lock(&self.pixels), &page, dpi);
             ctx.SetTarget(None::<&ID2D1Image>);
             drawn?;
-            preview.DrawPage(1, &target.GetSurface()?, self.dpi, self.dpi)
+            Ok(Some((preview, target.GetSurface()?)))
         }
     }
-}
 
-impl Source_Impl {
     /// The job: one page recorded in a command list, at the printer resolution, sent through a Direct2D print control.
     fn print(&self, state: &mut State, page: &PrintPageDescription, target: &IPrintDocumentPackageTarget) -> Result<()> {
         let ctx = state.ctx()?;
@@ -299,7 +371,7 @@ impl Source_Impl {
             let list = ctx.CreateCommandList()?;
             ctx.SetTarget(&list);
             ctx.SetDpi(96.0, 96.0);
-            let drawn = draw_page(&ctx, &mut lock(&self.pixels), page, (page.DpiX as f32, page.DpiY as f32));
+            let drawn = draw_page(&ctx, &mut lock(&self.pixels), page, (printer_dpi(page.DpiX), printer_dpi(page.DpiY)));
             ctx.SetTarget(None::<&ID2D1Image>);
             drawn?;
             list.Close()?;
@@ -316,6 +388,11 @@ impl Source_Impl {
             control.Close()
         }
     }
+}
+
+/// A driver reporting no resolution still gets a sharp page.
+fn printer_dpi(dpi: u32) -> f32 {
+    if dpi == 0 { 600.0 } else { dpi as f32 }
 }
 
 fn bitmap_props(options: D2D1_BITMAP_OPTIONS, dpi: (f32, f32)) -> D2D1_BITMAP_PROPERTIES1 {

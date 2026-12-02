@@ -208,6 +208,8 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     // After the loop: the window is already hidden, so the WinRT call no longer delays the close.
     let result = ui.run();
+    // The job is produced after the print UI closed: closing the viewer right after Print must not cut it.
+    win::print_preview::wait_for_jobs(std::time::Duration::from_secs(60));
     win::toast::clear();
     result
 }
