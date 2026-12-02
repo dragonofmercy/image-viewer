@@ -555,7 +555,7 @@ impl Controller {
     /// (dx, dy): view pixels from the point where the drag began.
     fn crop_drag_move(&self, dx: f32, dy: f32) {
         let zoom = self.host.zoom();
-        self.update_crop(|s, image| s.sel = crop::drag(s.drag.0, s.drag.1, dx / zoom, dy / zoom, crop::ratio(s.ratio, image), image));
+        self.update_crop(|s, image| s.sel = crop::drag(s.drag.0, s.drag.1, dx / zoom, dy / zoom, crop::ratio(s.ratio, image), image, crop::Bounds::image(image), 0.0));
     }
 
     fn crop_ratio_chosen(&self, index: i32) {
@@ -579,9 +579,9 @@ impl Controller {
             let mut doc = self.doc.borrow_mut();
             let Some(image) = doc.picture.as_ref().map(|p| (p.width(), p.height())) else { return };
             let Some(session) = doc.crop.take() else { return };
-            crop::to_pixels(session.sel, image)
+            crop::to_pixels(session.sel, crop::Bounds::image(image))
         };
-        self.edit(|p| p.crop(rect.0 as i32, rect.1 as i32, rect.2, rect.3));
+        self.edit(|p| p.crop(rect.0, rect.1, rect.2, rect.3));
     }
 
     /// `Context.CloseCropper` without a change: the animation resumes.
