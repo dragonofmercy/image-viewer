@@ -11,6 +11,7 @@ mod image_host;
 mod install;
 mod launch;
 mod options;
+mod overlay;
 mod theme;
 mod ui_state;
 mod updates;

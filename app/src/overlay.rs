@@ -1,0 +1,119 @@
+//! Sharp overlay of a vector picture: the visible part is rendered at the screen's physical resolution off the UI thread.
+
+use crate::image_host::{Buffer, buffer_of};
+use crate::viewport::{self, View};
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::mpsc;
+use viewer_core::picture::VectorSource;
+
+/// x, y, w, h in image (display) units.
+pub type Part = (f32, f32, f32, f32);
+
+pub struct Request {
+    /// Host token at request time: a result for another picture is dropped.
+    pub token: u64,
+    pub id: u64,
+    pub source: VectorSource,
+    pub part: Part,
+    pub size: (u32, u32),
+    pub px_per_unit: f32,
+}
+
+/// The visible part, its size in physical px (capped by the physical view, so memory never grows with the zoom) and physical px per unit.
+pub fn plan(v: View, image: (u32, u32), view: (f32, f32), scale_factor: f32) -> Option<(Part, (u32, u32), f32)> {
+    let part = viewport::visible_part(v, image, view)?;
+    let k = v.zoom * scale_factor;
+    let side = |len: f32, view: f32| ((len * k).ceil() as u32).clamp(1, ((view * scale_factor).ceil() as u32).max(1));
+    Some((part, (side(part.2, view.0), side(part.3, view.1)), k))
+}
+
+/// A render is shown only for the picture still displayed and the latest request.
+pub fn accept(current_token: u64, latest_id: u64, token: u64, id: u64) -> bool {
+    current_token == token && latest_id == id
+}
+
+/// Renders on one long-lived thread; a request queued behind a running render is replaced by a newer one (like `document::Loader`).
+pub struct Worker {
+    jobs: mpsc::Sender<Request>,
+}
+
+impl Worker {
+    pub fn new(deliver: impl Fn(u64, u64, Part, Buffer) + Send + 'static) -> Self {
+        let (jobs, queue) = mpsc::channel::<Request>();
+        let spawned = std::thread::Builder::new().name("overlay".into()).spawn(move || {
+            while let Ok(job) = queue.recv() {
+                let job = queue.try_iter().last().unwrap_or(job);
+                // A resvg panic must not kill the worker: the overlay would then never update again.
+                let rendered = panic::catch_unwind(AssertUnwindSafe(|| job.source.render(job.size.0, job.size.1, job.px_per_unit, (job.part.0, job.part.1)))).ok().flatten();
+                if let Some(pixels) = rendered {
+                    deliver(job.token, job.id, job.part, buffer_of(&pixels));
+                }
+            }
+        });
+        if let Err(e) = spawned {
+            eprintln!("cannot start the overlay thread: {e}");
+        }
+        Self { jobs }
+    }
+
+    pub fn request(&self, request: Request) {
+        // Fails only when the worker could not start: the base raster then stays on screen.
+        let _ = self.jobs.send(request);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn plan_covers_the_visible_part_at_physical_size() {
+        let v = View { zoom: 2.0, offset_x: 200.0, offset_y: 100.0 };
+        let (part, size, k) = plan(v, (2000, 1500), (800.0, 600.0), 1.5).unwrap();
+        assert_eq!(part, (100.0, 50.0, 400.0, 300.0));
+        assert_eq!(size, (1200, 900));
+        assert_eq!(k, 3.0);
+        assert!(plan(v, (2000, 1500), (0.0, 0.0), 1.0).is_none());
+    }
+
+    #[test]
+    fn late_results_are_dropped() {
+        assert!(accept(3, 7, 3, 7));
+        assert!(!accept(3, 7, 3, 6)); // view moved since
+        assert!(!accept(4, 7, 3, 7)); // other picture shown
+    }
+
+    #[test]
+    fn worker_delivers_the_latest_request() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("a.svg");
+        std::fs::write(&path, br#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="red"/></svg>"#).expect("write");
+        let picture = viewer_core::picture::load_path(&path).expect("load");
+        let source = picture.vector().expect("vector").clone();
+        let (tx, rx) = mpsc::channel();
+        let worker = Worker::new(move |token, id, part, buffer| {
+            let _ = tx.send((token, id, part, buffer.width(), buffer.height()));
+        });
+        for id in 1..=3 {
+            worker.request(Request {
+                token: 9,
+                id,
+                source: source.clone(),
+                part: (0.0, 0.0, 400.0, 200.0),
+                size: (300 + id as u32, 150),
+                px_per_unit: 0.75,
+            });
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut got = Vec::new();
+        while got.last().is_none_or(|d: &(u64, u64, _, u32, u32)| d.1 != 3) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            got.push(rx.recv_timeout(left).expect("id 3 delivered in time"));
+        }
+        let last = got.last().copied().unwrap();
+        assert_eq!((last.0, last.1, last.3, last.4), (9, 3, 303, 150));
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err(), "nothing after the latest");
+    }
+}

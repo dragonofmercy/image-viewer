@@ -4,6 +4,7 @@
 //! Zoom and pan callbacks (wheel, drag, resize, `Commands.adjust/zoom-full/zoom-in/zoom-out`) are registered by `new`; `set_locked` turns
 //! them off for the cropper.
 
+use crate::overlay::{self, Part, Request};
 use crate::viewport::{self, View};
 use crate::{AppState, Commands, CropLayout, MainWindow};
 use image::{ImageBuffer, Rgba, RgbaImage, imageops};
@@ -12,7 +13,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use viewer_core::picture::Picture;
+use std::time::Duration;
+use viewer_core::picture::{Picture, VectorSource};
 
 /// Renderer image side limit: a level above it is never uploaded.
 const MAX_TEXTURE: u32 = 16384;
@@ -67,6 +69,12 @@ fn pick_level(present: &[bool], want: usize) -> Option<usize> {
 fn drop_full(present: &[bool], shown: Option<usize>) -> bool {
     present.iter().all(|&p| p) && shown.is_some_and(|i| i > 0)
 }
+
+/// What an overlay render was made for: view, view size (logical px) and scale factor.
+type OverlayKey = (View, (f32, f32), f32);
+
+/// Quiet time after the last view change before the overlay is rendered again.
+const OVERLAY_DELAY: Duration = Duration::from_millis(100);
 
 /// Smallest view (logical px) worth fitting into: a fit against a few pixels would leave a useless zoom.
 const MIN_FIT_VIEW: f32 = 32.0;
@@ -166,6 +174,16 @@ pub struct ImageHost {
     /// Copies the shown picture's pixels again: level 0 is dropped once the pyramid is built and the view does not need it, so a
     /// large image fitted in the window is held once (by the document), not twice. None when the picture is not available now.
     full: RefCell<Option<FullSource>>,
+    /// Vector part of the shown picture: a sharp overlay of the visible part is rendered over the base raster.
+    vector: RefCell<Option<VectorSource>>,
+    overlay_worker: overlay::Worker,
+    overlay_timer: slint::Timer,
+    /// Id of the latest overlay request: an older render is dropped.
+    latest_id: Cell<u64>,
+    /// What the latest request was for, so an unchanged view is not rendered twice.
+    requested: Cell<Option<OverlayKey>>,
+    /// The overlay on screen: its part (image units) and what it was rendered for.
+    overlay: Cell<Option<(Part, OverlayKey)>>,
 }
 
 impl ImageHost {
@@ -177,6 +195,19 @@ impl ImageHost {
             wheel_rest: Cell::new(0.0),
             locked: Cell::new(false),
             full: RefCell::new(None),
+            vector: RefCell::new(None),
+            overlay_worker: overlay::Worker::new(|token, id, part, buffer| {
+                // Fails only once the event loop is gone: nothing left to show the render in.
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(host) = CURRENT.with(|c| c.borrow().upgrade()) {
+                        host.overlay_arrived(token, id, part, buffer);
+                    }
+                });
+            }),
+            overlay_timer: slint::Timer::default(),
+            latest_id: Cell::new(0),
+            requested: Cell::new(None),
+            overlay: Cell::new(None),
         });
         CURRENT.with(|c| *c.borrow_mut() = Rc::downgrade(&host));
         let h = host.clone();
@@ -239,11 +270,13 @@ impl ImageHost {
 
     /// Displays `pixels` at the fit zoom. Smaller levels are built on a worker thread and attached when ready.
     pub fn show(&self, picture: &Picture) {
+        *self.vector.borrow_mut() = picture.vector().cloned();
         self.show_with(picture.current(), picture.display_size(), picture.scalable(), true);
     }
 
     /// Like `show` for a picture that will be played: level 0 only, so `set_frame` can swap the pixels without a pyramid to rebuild.
     pub fn show_animated(&self, pixels: &RgbaImage) {
+        *self.vector.borrow_mut() = None;
         self.show_with(pixels, pixels.dimensions(), false, false);
     }
 
@@ -267,6 +300,7 @@ impl ImageHost {
         if w == 0 || h == 0 {
             return self.clear();
         }
+        self.drop_overlay();
         let sizes = if pyramid { level_sizes(w, h) } else { vec![(w, h)] };
         let first = first_displayable(&sizes);
         // One copy of the pixels, shared by level 0 and the worker (reference counted).
@@ -307,6 +341,8 @@ impl ImageHost {
     /// Removes the image and resets the zoom indicators.
     pub fn clear(&self) {
         self.token.fetch_add(1, Ordering::SeqCst);
+        *self.vector.borrow_mut() = None;
+        self.drop_overlay();
         *self.state.borrow_mut() = State::default();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_view_source(Image::default());
@@ -361,13 +397,76 @@ impl ImageHost {
         self.update(|v, _, _, _| v);
     }
 
+    /// The view the image is placed in (logical px): above the cropper panel while locked.
+    fn view_size(&self, ui: &MainWindow) -> (f32, f32) {
+        let view_size = (ui.get_view_width(), ui.get_view_height());
+        if self.locked.get() { viewport::inset(view_size, ui.global::<CropLayout>().get_bottom_inset()) } else { view_size }
+    }
+
+    /// Removes the overlay; a render still in flight is dropped by the id change.
+    fn drop_overlay(&self) {
+        self.overlay_timer.stop();
+        self.latest_id.set(self.latest_id.get() + 1);
+        self.requested.set(None);
+        self.overlay.set(None);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_view_overlay_source(Image::default());
+            ui.set_view_base_visible(true);
+        }
+    }
+
+    /// Moves the shown overlay with the image; the base is hidden only while the overlay was rendered for exactly this view.
+    fn place_overlay(&self, ui: &MainWindow, image: (u32, u32), key: OverlayKey) {
+        let Some((part, made_for)) = self.overlay.get() else { return };
+        let (x, y, w, h) = viewport::part_rect(key.0, image, key.1, part);
+        ui.set_view_overlay_x(x);
+        ui.set_view_overlay_y(y);
+        ui.set_view_overlay_w(w);
+        ui.set_view_overlay_h(h);
+        ui.set_view_base_visible(made_for != key);
+    }
+
+    /// The image size and the key of the current view; None without an image.
+    fn overlay_key(&self, ui: &MainWindow) -> Option<((u32, u32), OverlayKey)> {
+        let (image, view) = {
+            let s = self.state.borrow();
+            (s.image, s.view?)
+        };
+        Some((image, (view, self.view_size(ui), ui.window().scale_factor())))
+    }
+
+    /// Debounce timer fired: renders the visible part for the current view unless already asked for it.
+    fn request_overlay(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(source) = self.vector.borrow().clone() else { return };
+        let Some((image, key)) = self.overlay_key(&ui) else { return };
+        if self.requested.get() == Some(key) {
+            return;
+        }
+        let Some((part, size, px_per_unit)) = overlay::plan(key.0, image, key.1, key.2) else { return };
+        let id = self.latest_id.get() + 1;
+        self.latest_id.set(id);
+        self.requested.set(Some(key));
+        let token = self.token.load(Ordering::SeqCst);
+        self.overlay_worker.request(Request { token, id, source, part, size, px_per_unit });
+    }
+
+    fn overlay_arrived(&self, token: u64, id: u64, part: Part, buffer: Buffer) {
+        let Some(made_for) = self.requested.get() else { return };
+        if !overlay::accept(self.token.load(Ordering::SeqCst), self.latest_id.get(), token, id) {
+            return;
+        }
+        let Some(ui) = self.ui.upgrade() else { return };
+        let Some((image, key)) = self.overlay_key(&ui) else { return };
+        self.overlay.set(Some((part, made_for)));
+        ui.set_view_overlay_source(Image::from_rgba8(buffer));
+        self.place_overlay(&ui, image, key);
+    }
+
     /// Computes the next view from the current one, clamps it and pushes everything to the UI. No-op without an image.
     fn update(&self, next: impl FnOnce(View, (u32, u32), (f32, f32), f32) -> View) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let mut view_size = (ui.get_view_width(), ui.get_view_height());
-        if self.locked.get() {
-            view_size = viewport::inset(view_size, ui.global::<CropLayout>().get_bottom_inset());
-        }
+        let view_size = self.view_size(&ui);
         let scale = ui.window().scale_factor();
         let mut s = self.state.borrow_mut();
         if s.levels.is_empty() {
@@ -411,6 +510,14 @@ impl ImageHost {
         let app = ui.global::<AppState>();
         app.set_zoom_text(SharedString::from(format!("{}%", (view.zoom * 100.0).round_ties_even())));
         app.set_show_adjust(adjust);
+        if self.vector.borrow().is_some() {
+            self.place_overlay(&ui, image, (view, view_size, scale));
+            self.overlay_timer.start(slint::TimerMode::SingleShot, OVERLAY_DELAY, || {
+                if let Some(host) = CURRENT.with(|c| c.borrow().upgrade()) {
+                    host.request_overlay();
+                }
+            });
+        }
     }
 }
 

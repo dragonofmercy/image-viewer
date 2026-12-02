@@ -146,7 +146,6 @@ pub fn centered(zoom: f32, image: (u32, u32), view: Size, max: f32) -> View {
 }
 
 /// The part of the image inside the view, in image units (x, y, w, h); None when nothing shows or the zoom is not positive.
-#[allow(dead_code)] // used from the image host in the next commit
 pub fn visible_part(v: View, image: (u32, u32), view: Size) -> Option<(f32, f32, f32, f32)> {
     if is_empty(image, view) || v.zoom.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return None;
@@ -162,7 +161,6 @@ pub fn visible_part(v: View, image: (u32, u32), view: Size) -> Option<(f32, f32,
 }
 
 /// Where `part` (image units) lands in view pixels, placed like `image_rect`.
-#[allow(dead_code)] // used from the image host in the next commit
 pub fn part_rect(v: View, image: (u32, u32), view: Size, part: (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
     let (rx, ry, _, _) = image_rect(v, image, view);
     (rx + part.0 * v.zoom, ry + part.1 * v.zoom, part.2 * v.zoom, part.3 * v.zoom)
