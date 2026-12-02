@@ -6,6 +6,7 @@ import { ToggleSwitch } from "../widgets/toggle-switch.slint";
 import { HyperlinkButton } from "../widgets/hyperlink-button.slint";
 import { SettingsCard, SettingsGroup } from "../widgets/settings-card.slint";
 import { ContentDialog } from "content-dialog.slint";
+import { ScrollView } from "std-widgets.slint";
 
 // Values and changes of the Settings dialog, filled and handled by options.rs. Every change is written at once.
 export global SettingsState {
@@ -29,9 +30,9 @@ export global SettingsState {
 
 export component SettingsDialog inherits ContentDialog {
     VerticalLayout {
-        padding: 24px;
         // ContentDialogHeadingMargin 0,0,0,16
         HorizontalLayout {
+            padding: 24px;
             padding-bottom: 16px;
             Text {
                 text: Tr.t("FOOTER_TOOLBAR_MENU_OPTIONS");
@@ -49,98 +50,109 @@ export component SettingsDialog inherits ContentDialog {
                 }
             }
         }
-        SettingsGroup {
-            SettingsCard {
-                glyph: "\u{E775}";
-                label: Tr.t("SETTINGS_FIELD_LANGUAGE");
-                ComboBox {
-                    label: Tr.t("SETTINGS_FIELD_LANGUAGE");
-                    min-width: 240px;
-                    model: SettingsState.language-labels;
-                    current-index <=> SettingsState.language-index;
-                    selected(i) => {
-                        SettingsState.language-chosen(i);
+        // The window can be shorter than the dialog: the settings scroll under a fixed heading, the scroll bar on the card edge.
+        ScrollView {
+            preferred-height: body.preferred-height;
+            content-height: body.preferred-height;
+            content-width: self.visible-width;
+            body := VerticalLayout {
+                width: parent.width;
+                padding: 24px;
+                padding-top: 0px;
+                SettingsGroup {
+                    SettingsCard {
+                        glyph: "\u{E775}";
+                        label: Tr.t("SETTINGS_FIELD_LANGUAGE");
+                        ComboBox {
+                            label: Tr.t("SETTINGS_FIELD_LANGUAGE");
+                            min-width: 240px;
+                            model: SettingsState.language-labels;
+                            current-index <=> SettingsState.language-index;
+                            selected(i) => {
+                                SettingsState.language-chosen(i);
+                            }
+                        }
+                    }
+                    SettingsCard {
+                        glyph: "\u{E790}";
+                        label: Tr.t("SETTINGS_FIELD_THEME");
+                        ComboBox {
+                            label: Tr.t("SETTINGS_FIELD_THEME");
+                            min-width: 240px;
+                            model: [Tr.t("SETTINGS_FIELD_THEME_SYSTEM"), Tr.t("SETTINGS_FIELD_THEME_LIGHT"), Tr.t("SETTINGS_FIELD_THEME_DARK")];
+                            current-index <=> SettingsState.theme-index;
+                            selected(i) => {
+                                SettingsState.theme-chosen(i);
+                            }
+                        }
+                    }
+                    SettingsCard {
+                        glyph: "\u{E771}";
+                        label: Tr.t("SETTINGS_FIELD_BACKDROP");
+                        ComboBox {
+                            label: Tr.t("SETTINGS_FIELD_BACKDROP");
+                            min-width: 240px;
+                            model: [Tr.t("SETTINGS_FIELD_BACKDROP_OPAQUE"), Tr.t("SETTINGS_FIELD_BACKDROP_MICA"), Tr.t("SETTINGS_FIELD_BACKDROP_MICA_ALT"), Tr.t("SETTINGS_FIELD_BACKDROP_ACRYLIC")];
+                            current-index <=> SettingsState.backdrop-index;
+                            selected(i) => {
+                                SettingsState.backdrop-chosen(i);
+                            }
+                        }
+                    }
+                    SettingsCard {
+                        glyph: "\u{E895}";
+                        label: Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL");
+                        ComboBox {
+                            label: Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL");
+                            min-width: 240px;
+                            model: [Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL_DAY"), Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL_WEEK"), Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL_MONTH"), Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL_MANUAL")];
+                            current-index <=> SettingsState.interval-index;
+                            selected(i) => {
+                                SettingsState.interval-chosen(i);
+                            }
+                        }
+                    }
+                    SettingsCard {
+                        glyph: "\u{F0E2}";
+                        label: Tr.t("SETTINGS_FIELD_CHECKERBOARD");
+                        ToggleSwitch {
+                            label: Tr.t("SETTINGS_FIELD_CHECKERBOARD");
+                            checked <=> SettingsState.checkerboard;
+                            toggled(on) => {
+                                SettingsState.checkerboard-toggled(on);
+                            }
+                        }
                     }
                 }
-            }
-            SettingsCard {
-                glyph: "\u{E790}";
-                label: Tr.t("SETTINGS_FIELD_THEME");
-                ComboBox {
-                    label: Tr.t("SETTINGS_FIELD_THEME");
-                    min-width: 240px;
-                    model: [Tr.t("SETTINGS_FIELD_THEME_SYSTEM"), Tr.t("SETTINGS_FIELD_THEME_LIGHT"), Tr.t("SETTINGS_FIELD_THEME_DARK")];
-                    current-index <=> SettingsState.theme-index;
-                    selected(i) => {
-                        SettingsState.theme-chosen(i);
+                SettingsGroup {
+                    title: Tr.t("SETTINGS_GROUP_SAVE");
+                    SettingsCard {
+                        glyph: "\u{E8B9}";
+                        label: Tr.t("SETTINGS_FIELD_JPEG_QUALITY");
+                        Slider {
+                            label: Tr.t("SETTINGS_FIELD_JPEG_QUALITY");
+                            width: 240px;
+                            minimum: 1;
+                            maximum: 100;
+                            value <=> SettingsState.jpeg-quality;
+                            edited(v) => {
+                                SettingsState.jpeg-quality-edited(v);
+                            }
+                        }
                     }
-                }
-            }
-            SettingsCard {
-                glyph: "\u{E771}";
-                label: Tr.t("SETTINGS_FIELD_BACKDROP");
-                ComboBox {
-                    label: Tr.t("SETTINGS_FIELD_BACKDROP");
-                    min-width: 240px;
-                    model: [Tr.t("SETTINGS_FIELD_BACKDROP_OPAQUE"), Tr.t("SETTINGS_FIELD_BACKDROP_MICA"), Tr.t("SETTINGS_FIELD_BACKDROP_MICA_ALT"), Tr.t("SETTINGS_FIELD_BACKDROP_ACRYLIC")];
-                    current-index <=> SettingsState.backdrop-index;
-                    selected(i) => {
-                        SettingsState.backdrop-chosen(i);
-                    }
-                }
-            }
-            SettingsCard {
-                glyph: "\u{E895}";
-                label: Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL");
-                ComboBox {
-                    label: Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL");
-                    min-width: 240px;
-                    model: [Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL_DAY"), Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL_WEEK"), Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL_MONTH"), Tr.t("SETTINGS_FIELD_UPDATE_INTERVAL_MANUAL")];
-                    current-index <=> SettingsState.interval-index;
-                    selected(i) => {
-                        SettingsState.interval-chosen(i);
-                    }
-                }
-            }
-            SettingsCard {
-                glyph: "\u{F0E2}";
-                label: Tr.t("SETTINGS_FIELD_CHECKERBOARD");
-                ToggleSwitch {
-                    label: Tr.t("SETTINGS_FIELD_CHECKERBOARD");
-                    checked <=> SettingsState.checkerboard;
-                    toggled(on) => {
-                        SettingsState.checkerboard-toggled(on);
-                    }
-                }
-            }
-        }
-        SettingsGroup {
-            title: Tr.t("SETTINGS_GROUP_SAVE");
-            SettingsCard {
-                glyph: "\u{E8B9}";
-                label: Tr.t("SETTINGS_FIELD_JPEG_QUALITY");
-                Slider {
-                    label: Tr.t("SETTINGS_FIELD_JPEG_QUALITY");
-                    width: 240px;
-                    minimum: 1;
-                    maximum: 100;
-                    value <=> SettingsState.jpeg-quality;
-                    edited(v) => {
-                        SettingsState.jpeg-quality-edited(v);
-                    }
-                }
-            }
-            SettingsCard {
-                glyph: "\u{E8B9}";
-                label: Tr.t("SETTINGS_FIELD_WEBP_QUALITY");
-                Slider {
-                    label: Tr.t("SETTINGS_FIELD_WEBP_QUALITY");
-                    width: 240px;
-                    minimum: 1;
-                    maximum: 100;
-                    value <=> SettingsState.webp-quality;
-                    edited(v) => {
-                        SettingsState.webp-quality-edited(v);
+                    SettingsCard {
+                        glyph: "\u{E8B9}";
+                        label: Tr.t("SETTINGS_FIELD_WEBP_QUALITY");
+                        Slider {
+                            label: Tr.t("SETTINGS_FIELD_WEBP_QUALITY");
+                            width: 240px;
+                            minimum: 1;
+                            maximum: 100;
+                            value <=> SettingsState.webp-quality;
+                            edited(v) => {
+                                SettingsState.webp-quality-edited(v);
+                            }
+                        }
                     }
                 }
             }
