@@ -71,6 +71,8 @@ export component MainWindow inherits Window {
     in property <float> crop-y;
     in property <float> crop-w;
     in property <float> crop-h;
+    // View px per image pixel while cropping (same as the cropper's).
+    property <length> crop-unit: root.crop-image-width > 0 ? root.view-w / root.crop-image-width : 1px;
     in property <[string]> crop-ratios;
     in-out property <int> crop-ratio-index;
     callback crop-drag-start(int);
@@ -256,6 +258,11 @@ export component MainWindow inherits Window {
                 overlay-h: root.view-overlay-h;
                 base-visible: root.view-base-visible;
                 checkerboard: SettingsState.checkerboard;
+                cropping: root.cropping;
+                crop-x: root.view-x + root.crop-x * root.crop-unit;
+                crop-y: root.view-y + root.crop-y * root.crop-unit;
+                crop-w: root.crop-w * root.crop-unit;
+                crop-h: root.crop-h * root.crop-unit;
                 image-visible: !root.loading;
                 wheel(delta, x, y) => {
                     root.view-wheel(delta, x, y);
