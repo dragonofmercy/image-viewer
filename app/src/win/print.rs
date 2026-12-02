@@ -15,6 +15,23 @@ pub fn fit_page(image: (u32, u32), page: (i32, i32), margin: i32) -> (i32, i32, 
     (margin + (bw as i32 - w) / 2, margin + (bh as i32 - h) / 2, w, h)
 }
 
+/// Half inch in DIPs (96 per inch), the margin kept inside the printable area.
+#[allow(dead_code)] // used by the print preview of a later task
+pub const PAGE_MARGIN_DIP: f32 = 48.0;
+
+/// (x, y, w, h) in DIPs of the image enlarged or reduced to `imageable` (x, y, w, h) minus the margin, centered, aspect kept.
+#[allow(dead_code)] // used by the print preview of a later task
+pub fn layout_dip(image: (u32, u32), imageable: (f32, f32, f32, f32), margin: f32) -> (f32, f32, f32, f32) {
+    let (bx, by) = (imageable.0 + margin, imageable.1 + margin);
+    let (bw, bh) = ((imageable.2 - 2.0 * margin).max(1.0), (imageable.3 - 2.0 * margin).max(1.0));
+    if image.0 == 0 || image.1 == 0 {
+        return (bx, by, bw, bh);
+    }
+    let scale = (bw / image.0 as f32).min(bh / image.1 as f32);
+    let (w, h) = (image.0 as f32 * scale, image.1 as f32 * scale);
+    (bx + (bw - w) / 2.0, by + (bh - h) / 2.0, w, h)
+}
+
 /// Top-down BGRA composited over white (transparent pixels print as paper), reduced to `size` when that is smaller than the image.
 pub fn flatten_on_white(mut img: RgbaImage, size: (u32, u32)) -> Vec<u8> {
     // Composite first: thumbnail averages straight RGBA, so transparent black would darken the edges.
@@ -122,6 +139,24 @@ mod tests {
         // A margin larger than the page leaves a 1 px box instead of a negative size.
         let (_, _, w, h) = fit_page((10, 10), (100, 100), 300);
         assert!(w >= 1 && h >= 1);
+    }
+
+    #[test]
+    fn layout_dip_cases() {
+        // A4 portrait in DIPs (793.7 x 1122.5) with a 20 DIP non-printable border: imageable 20,20 753.7x1082.5.
+        let imageable = (20.0, 20.0, 753.7, 1082.5);
+        // Landscape image limited by the width: box 657.7 wide at x = 68.
+        let (x, y, w, h) = layout_dip((2000, 1000), imageable, PAGE_MARGIN_DIP);
+        assert!((x - 68.0).abs() < 0.01 && (w - 657.7).abs() < 0.01 && (h - 328.85).abs() < 0.01);
+        assert!((y - (68.0 + (986.5 - 328.85) / 2.0)).abs() < 0.01);
+        // A 16x16 icon is enlarged to the box width.
+        let (_, _, w, h) = layout_dip((16, 16), imageable, PAGE_MARGIN_DIP);
+        assert!((w - 657.7).abs() < 0.01 && (h - 657.7).abs() < 0.01);
+        // A margin larger than the area leaves a positive box.
+        let (_, _, w, h) = layout_dip((10, 10), (0.0, 0.0, 50.0, 50.0), PAGE_MARGIN_DIP);
+        assert!(w > 0.0 && h > 0.0);
+        // An empty image gives the box itself.
+        assert_eq!(layout_dip((0, 0), imageable, PAGE_MARGIN_DIP), (68.0, 68.0, 657.7, 986.5));
     }
 
     #[test]
