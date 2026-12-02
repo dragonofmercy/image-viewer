@@ -29,6 +29,9 @@ thread_local! {
     static CURRENT: RefCell<Weak<Controller>> = const { RefCell::new(Weak::new()) };
 }
 
+/// A crop selection edge this close to an image edge (view px) snaps onto it.
+const SNAP_PX: f32 = 8.0;
+
 /// `can_open` of the folder navigation: 1.x skips files that no longer exist.
 fn exists(path: &Path) -> bool {
     path.is_file()
@@ -142,7 +145,7 @@ impl Controller {
         let c = controller.clone();
         ui.on_crop_drag_start(move |handle| c.crop_drag_start(handle));
         let c = controller.clone();
-        ui.on_crop_drag_move(move |dx, dy| c.crop_drag_move(dx, dy));
+        ui.on_crop_drag_move(move |dx, dy, snap| c.crop_drag_move(dx, dy, snap));
         let c = controller.clone();
         ui.on_crop_ratio_chosen(move |index| c.crop_ratio_chosen(index));
         controller.push_crop_ratios();
@@ -552,10 +555,11 @@ impl Controller {
         self.update_crop(|s, _| s.drag = (s.sel, handle));
     }
 
-    /// (dx, dy): view pixels from the point where the drag began.
-    fn crop_drag_move(&self, dx: f32, dy: f32) {
-        let zoom = self.host.zoom();
-        self.update_crop(|s, image| s.sel = crop::drag(s.drag.0, s.drag.1, dx / zoom, dy / zoom, crop::ratio(s.ratio, image), image, crop::Bounds::image(image), 0.0));
+    /// (dx, dy): view pixels from the point where the drag began. `snap` is false while Alt is held.
+    fn crop_drag_move(&self, dx: f32, dy: f32, snap: bool) {
+        let (zoom, bounds) = (self.host.zoom(), self.host.crop_bounds());
+        let snap = if snap { SNAP_PX / zoom } else { 0.0 };
+        self.update_crop(|s, image| s.sel = crop::drag(s.drag.0, s.drag.1, dx / zoom, dy / zoom, crop::ratio(s.ratio, image), image, bounds, snap));
     }
 
     fn crop_ratio_chosen(&self, index: i32) {
@@ -575,11 +579,11 @@ impl Controller {
         if self.dialog_open() {
             return;
         }
+        let bounds = self.host.crop_bounds();
         let rect = {
             let mut doc = self.doc.borrow_mut();
-            let Some(image) = doc.picture.as_ref().map(|p| (p.width(), p.height())) else { return };
-            let Some(session) = doc.crop.take() else { return };
-            crop::to_pixels(session.sel, crop::Bounds::image(image))
+            let Some(session) = doc.crop.take().filter(|_| doc.picture.is_some()) else { return };
+            crop::to_pixels(session.sel, bounds)
         };
         self.edit(|p| p.crop(rect.0, rect.1, rect.2, rect.3));
     }

@@ -11,16 +11,19 @@ export global CropLayout {
 }
 
 // Reports a left-button drag as the pointer offset from where it began, in window coordinates: the area itself moves with the selection.
+// `snap` is false while Alt is held, as of the latest pointer event (a move event comes just before `moved`).
 component DragArea inherits TouchArea {
     in property <int> handle;
     callback drag-start(int);
-    callback drag-move(length, length);
+    callback drag-move(length, length, bool);
 
     property <bool> dragging;
+    property <bool> snap: true;
     property <length> start-x;
     property <length> start-y;
 
     pointer-event(event) => {
+        self.snap = !event.modifiers.alt;
         if event.button == PointerEventButton.left {
             if event.kind == PointerEventKind.down {
                 self.dragging = true;
@@ -34,7 +37,7 @@ component DragArea inherits TouchArea {
     }
     moved => {
         if self.dragging {
-            root.drag-move(self.absolute-position.x + self.mouse-x - self.start-x, self.absolute-position.y + self.mouse-y - self.start-y);
+            root.drag-move(self.absolute-position.x + self.mouse-x - self.start-x, self.absolute-position.y + self.mouse-y - self.start-y, self.snap);
         }
     }
 }
@@ -47,7 +50,7 @@ component Thumb inherits Rectangle {
     in property <int> handle;
     in property <MouseCursor> cursor;
     callback drag-start(int);
-    callback drag-move(length, length);
+    callback drag-move(length, length, bool);
 
     x: root.cx - root.hit / 2;
     y: root.cy - root.hit / 2;
@@ -69,8 +72,8 @@ component Thumb inherits Rectangle {
         drag-start(h) => {
             root.drag-start(h);
         }
-        drag-move(dx, dy) => {
-            root.drag-move(dx, dy);
+        drag-move(dx, dy, snap) => {
+            root.drag-move(dx, dy, snap);
         }
     }
 }
@@ -90,7 +93,7 @@ export component Cropper inherits Rectangle {
     in property <[string]> ratios;
     in-out property <int> ratio-index;
     callback drag-start(int);
-    callback drag-move(length, length);
+    callback drag-move(length, length, bool);
     callback ratio-chosen(int);
     callback reset();
     callback cancel();
@@ -115,11 +118,11 @@ export component Cropper inherits Rectangle {
         }
     }
 
-    // Dim mask over the image around the selection: above, below, left, right.
-    Rectangle { x: root.img-x; y: root.img-y; width: root.img-w; height: root.sy - root.img-y; background: root.dim; }
-    Rectangle { x: root.img-x; y: root.sy + root.sh; width: root.img-w; height: root.img-y + root.img-h - root.sy - root.sh; background: root.dim; }
-    Rectangle { x: root.img-x; y: root.sy; width: root.sx - root.img-x; height: root.sh; background: root.dim; }
-    Rectangle { x: root.sx + root.sw; y: root.sy; width: root.img-x + root.img-w - root.sx - root.sw; height: root.sh; background: root.dim; }
+    // Dim mask over the whole view around the selection (it may reach past the image): above, below, left, right.
+    Rectangle { x: 0; y: 0; width: root.width; height: max(0px, root.sy); background: root.dim; }
+    Rectangle { x: 0; y: root.sy + root.sh; width: root.width; height: max(0px, root.height - root.sy - root.sh); background: root.dim; }
+    Rectangle { x: 0; y: root.sy; width: max(0px, root.sx); height: root.sh; background: root.dim; }
+    Rectangle { x: root.sx + root.sw; y: root.sy; width: max(0px, root.width - root.sx - root.sw); height: root.sh; background: root.dim; }
 
     Rectangle {
         x: root.sx;
@@ -134,8 +137,8 @@ export component Cropper inherits Rectangle {
             drag-start(h) => {
                 root.drag-start(h);
             }
-            drag-move(dx, dy) => {
-                root.drag-move(dx, dy);
+            drag-move(dx, dy, snap) => {
+                root.drag-move(dx, dy, snap);
             }
         }
     }
@@ -160,8 +163,8 @@ export component Cropper inherits Rectangle {
         drag-start(h) => {
             root.drag-start(h);
         }
-        drag-move(dx, dy) => {
-            root.drag-move(dx, dy);
+        drag-move(dx, dy, snap) => {
+            root.drag-move(dx, dy, snap);
         }
     }
 

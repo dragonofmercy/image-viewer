@@ -74,7 +74,7 @@ export component MainWindow inherits Window {
     in property <[string]> crop-ratios;
     in-out property <int> crop-ratio-index;
     callback crop-drag-start(int);
-    callback crop-drag-move(length, length);
+    callback crop-drag-move(length, length, bool);
     callback crop-ratio-chosen(int);
     callback crop-reset();
     callback crop-cancel();
@@ -310,8 +310,8 @@ export component MainWindow inherits Window {
                     drag-start(h) => {
                         root.crop-drag-start(h);
                     }
-                    drag-move(dx, dy) => {
-                        root.crop-drag-move(dx, dy);
+                    drag-move(dx, dy, snap) => {
+                        root.crop-drag-move(dx, dy, snap);
                     }
                     ratio-chosen(i) => {
                         root.crop-ratio-chosen(i);

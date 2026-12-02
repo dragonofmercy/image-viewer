@@ -34,6 +34,12 @@ pub fn inset(view: Size, bottom: f32) -> Size {
     if view.1 > bottom { (view.0, view.1 - bottom) } else { view }
 }
 
+/// `area` shrunk by `fraction` of its size on each side: the shrunk size and its top-left corner in `area`.
+pub fn margin(area: Size, fraction: f32) -> (Size, Size) {
+    let (mx, my) = (area.0 * fraction, area.1 * fraction);
+    ((area.0 - 2.0 * mx, area.1 - 2.0 * my), (mx, my))
+}
+
 /// The fit zoom may be below `MIN_ZOOM` for a huge image: it must stay reachable.
 fn min_zoom(image: (u32, u32), view: Size) -> f32 {
     MIN_ZOOM.min(fit_zoom(image, view, false))
@@ -353,5 +359,14 @@ mod tests {
     #[test]
     fn visible_part_of_a_thin_image() {
         assert!(visible_part(view(0.2, 0.0, 0.0), (4000, 10), VIEW).is_some_and(|p| p.2 > 0.0 && p.3 > 0.0));
+    }
+
+    #[test]
+    fn margin_shrinks_each_side_and_centers() {
+        assert_eq!(margin((1000.0, 600.0), 0.15), ((700.0, 420.0), (150.0, 90.0)));
+        assert_eq!(margin((1000.0, 600.0), 0.0), ((1000.0, 600.0), (0.0, 0.0)));
+        // The image then fits the shrunk area, so there is room around it in the area.
+        let (inner, _) = margin((1000.0, 600.0), 0.15);
+        assert_eq!(fit_zoom((2000, 600), inner, false), 0.35);
     }
 }

@@ -4,6 +4,7 @@
 //! Zoom and pan callbacks (wheel, drag, resize, `Commands.adjust/zoom-full/zoom-in/zoom-out`) are registered by `new`; `set_locked` turns
 //! them off for the cropper.
 
+use crate::crop::Bounds;
 use crate::overlay::{self, Part, Request};
 use crate::viewport::{self, View};
 use crate::{AppState, Commands, CropLayout, MainWindow};
@@ -74,6 +75,9 @@ fn drop_full(present: &[bool], shown: Option<usize>) -> bool {
 type OverlayKey = (View, (f32, f32), f32);
 
 /// Quiet time after the last view change before the overlay is rendered again.
+/// Room left around the image on each side while cropping, as a fraction of the area above the panel: the selection can go there.
+const CROP_MARGIN: f32 = 0.15;
+
 const OVERLAY_DELAY: Duration = Duration::from_millis(100);
 
 /// Smallest view (logical px) worth fitting into: a fit against a few pixels would leave a useless zoom.
@@ -248,7 +252,7 @@ impl ImageHost {
     }
 
     /// Locks zoom and pan while the cropper is open (the controller sets it from the document state). A change refits: while locked
-    /// the image fits above the cropper panel (`CropLayout.bottom-inset`), unlocked the whole view again.
+    /// the image fits above the cropper panel (`CropLayout.bottom-inset`) with `CROP_MARGIN` of room, unlocked the whole view again.
     pub fn set_locked(&self, locked: bool) {
         if self.locked.replace(locked) != locked {
             self.fit();
@@ -259,6 +263,24 @@ impl ImageHost {
     pub fn zoom(&self) -> f32 {
         let s = self.state.borrow();
         s.view.map_or(1.0, |v| raster_zoom(v.zoom, s.image, s.raster))
+    }
+
+    /// Where the crop selection may go, in raster pixels: the area above the cropper panel, and at least the image.
+    pub fn crop_bounds(&self) -> Bounds {
+        let Some(ui) = self.ui.upgrade() else { return Bounds::image((0, 0)) };
+        let ((ox, oy), view_size) = self.area(&ui);
+        let above = viewport::inset((ui.get_view_width(), ui.get_view_height()), ui.global::<CropLayout>().get_bottom_inset());
+        let s = self.state.borrow();
+        let Some(view) = s.view else { return Bounds::image(s.raster) };
+        let (x, y, _, _) = viewport::image_rect(view, s.image, view_size);
+        let (x, y, zoom) = (ox + x, oy + y, raster_zoom(view.zoom, s.image, s.raster));
+        let (w, h) = (s.raster.0.max(1) as f32, s.raster.1.max(1) as f32);
+        Bounds {
+            x0: (-x / zoom).min(0.0),
+            y0: (-y / zoom).min(0.0),
+            x1: ((above.0 - x) / zoom).max(w),
+            y1: ((above.1 - y) / zoom).max(h),
+        }
     }
 
     /// A user zoom or pan: ignored while locked.
@@ -395,10 +417,15 @@ impl ImageHost {
         self.update(|v, _, _, _| v);
     }
 
-    /// The view the image is placed in (logical px): above the cropper panel while locked.
-    fn view_size(&self, ui: &MainWindow) -> (f32, f32) {
+    /// The area the image is placed in (logical px): its top-left corner in the view and its size. While locked, the part above the
+    /// cropper panel less `CROP_MARGIN` on each side.
+    fn area(&self, ui: &MainWindow) -> ((f32, f32), (f32, f32)) {
         let view_size = (ui.get_view_width(), ui.get_view_height());
-        if self.locked.get() { viewport::inset(view_size, ui.global::<CropLayout>().get_bottom_inset()) } else { view_size }
+        if !self.locked.get() {
+            return ((0.0, 0.0), view_size);
+        }
+        let (size, origin) = viewport::margin(viewport::inset(view_size, ui.global::<CropLayout>().get_bottom_inset()), CROP_MARGIN);
+        (origin, size)
     }
 
     /// Removes the overlay; a render still in flight is dropped by the id change.
@@ -417,8 +444,9 @@ impl ImageHost {
     fn place_overlay(&self, ui: &MainWindow, image: (u32, u32), key: OverlayKey) {
         let Some((part, made_for)) = self.overlay.get() else { return };
         let (x, y, w, h) = viewport::part_rect(key.0, image, key.1, part);
-        ui.set_view_overlay_x(x);
-        ui.set_view_overlay_y(y);
+        let (ox, oy) = self.area(ui).0;
+        ui.set_view_overlay_x(ox + x);
+        ui.set_view_overlay_y(oy + y);
         ui.set_view_overlay_w(w);
         ui.set_view_overlay_h(h);
         ui.set_view_base_visible(made_for != key);
@@ -430,7 +458,7 @@ impl ImageHost {
             let s = self.state.borrow();
             (s.image, s.view?)
         };
-        Some((image, (view, self.view_size(ui), ui.window().scale_factor())))
+        Some((image, (view, self.area(ui).1, ui.window().scale_factor())))
     }
 
     /// Debounce timer fired: renders the visible part for the current view unless already asked for it.
@@ -475,7 +503,7 @@ impl ImageHost {
     /// Computes the next view from the current one, clamps it and pushes everything to the UI. No-op without an image.
     fn update(&self, next: impl FnOnce(View, (u32, u32), (f32, f32), f32) -> View) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let view_size = self.view_size(&ui);
+        let ((ox, oy), view_size) = self.area(&ui);
         let scale = ui.window().scale_factor();
         let mut s = self.state.borrow_mut();
         if s.levels.is_empty() {
@@ -508,8 +536,8 @@ impl ImageHost {
             s.levels[0] = None;
         }
         drop(s);
-        ui.set_view_x(x);
-        ui.set_view_y(y);
+        ui.set_view_x(ox + x);
+        ui.set_view_y(oy + y);
         ui.set_view_w(w);
         ui.set_view_h(h);
         ui.set_view_smooth(scalable || view.zoom < 4.0);
