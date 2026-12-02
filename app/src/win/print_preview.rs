@@ -27,7 +27,6 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::WinRT::Printing::{IPrintDocumentPageSource, IPrintDocumentPageSource_Impl, IPrintManagerInterop, IPrintPreviewPageCollection, IPrintPreviewPageCollection_Impl};
 use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage};
 use windows::core::{Error, HSTRING, IInspectable, IUnknownImpl, Interface, Ref, Result, implement};
 
 use super::print::{PAGE_MARGIN_DIP, bgra_reduced, composite_on_white, layout_dip};
@@ -137,15 +136,7 @@ fn unregister(manager: &PrintManager, token: &Token) {
 pub fn wait_for_jobs(limit: Duration) {
     let end = Instant::now() + limit;
     while IN_FLIGHT.load(Ordering::SeqCst) > 0 && Instant::now() < end {
-        // SAFETY: plain message pump on this thread; the print system may report through its queue.
-        unsafe {
-            MsgWaitForMultipleObjects(None, false, 100, QS_ALLINPUT);
-            let mut msg = MSG::default();
-            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
+        super::print::pump_messages(100);
     }
 }
 

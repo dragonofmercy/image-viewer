@@ -5,27 +5,29 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use image::RgbaImage;
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use viewer_core::files::{extension_of, normalize_extension};
 use windows::Win32::Foundation::{HWND, LPARAM, POINTL};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IDataObject};
 use windows::Win32::System::Ole::{DROPEFFECT_COPY, IDropTarget};
 use windows::Win32::System::SystemServices::MK_LBUTTON;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Shell::{BHID_DataObject, IShellItem, SHCreateItemFromParsingName};
-use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage};
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible};
 use windows::core::{BOOL, GUID, HSTRING, Result};
 
 /// `CLSID_PrintPhotosDropTarget`: dropping files on it opens the wizard, as the shell does for the Print verb.
 const CLSID_PRINT_PHOTOS: GUID = GUID::from_u128(0x60fd46de_f830_4894_a628_6fa81bc0190d);
 
-/// Formats the wizard reads through WIC on every Windows install; anything else is printed from a PNG copy.
 /// Set once the wizard was opened: only then does the exit wait for its window.
 static OPENED: AtomicBool = AtomicBool::new(false);
 
-const WIZARD_FORMATS: [&str; 7] = ["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff"];
+/// Formats the wizard reads through WIC on every Windows install (normalized extensions); anything else is printed from a PNG copy.
+const WIZARD_FORMATS: [&str; 5] = [".jpg", ".png", ".bmp", ".gif", ".tiff"];
 
 /// True when the file on disk can be handed to the wizard as is.
 pub fn prints_as_is(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| WIZARD_FORMATS.iter().any(|f| f.eq_ignore_ascii_case(e)))
+    extension_of(path).is_some_and(|e| WIZARD_FORMATS.contains(&normalize_extension(&e).as_str()))
 }
 
 fn temp_dir() -> PathBuf {
@@ -39,7 +41,9 @@ pub fn write_temp(pixels: &RgbaImage, name: &str) -> std::result::Result<PathBuf
     // shortcut: a crash leaves the folder behind, sweep old ImageViewer-print-* folders at startup if that ever matters.
     let stem = Path::new(name).file_stem().map_or("image".into(), |s| s.to_string_lossy().into_owned());
     let file = (0..).map(|i| dir.join(if i == 0 { format!("{stem}.png") } else { format!("{stem} ({i}).png") })).find(|p| !p.exists()).expect("unbounded range");
-    pixels.save_with_format(&file, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    // Fast compression: the copy only feeds the wizard and is deleted at exit, and it is written on the UI thread.
+    let out = std::io::BufWriter::new(std::fs::File::create(&file).map_err(|e| e.to_string())?);
+    pixels.write_with_encoder(PngEncoder::new_with_quality(out, CompressionType::Fast, FilterType::Adaptive)).map_err(|e| e.to_string())?;
     Ok(file)
 }
 
@@ -61,18 +65,14 @@ pub fn show(file: &Path) -> Result<()> {
 /// After the event loop (main window hidden): keeps the process, and so an open wizard, alive until no dialog of this process is visible, then removes the temporary copies.
 pub fn wait_for_wizard() {
     while OPENED.load(Ordering::SeqCst) && has_visible_dialog() {
-        // SAFETY: plain message pump on this thread, in case the wizard runs on it.
-        unsafe {
-            MsgWaitForMultipleObjects(None, false, 200, QS_ALLINPUT);
-            let mut msg = MSG::default();
-            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
+        // In case the wizard runs on this thread.
+        super::print::pump_messages(200);
     }
     let _ = std::fs::remove_dir_all(temp_dir());
 }
+
+/// `#32770`, the class of dialogs and property sheets.
+const DIALOG_CLASS: [u16; 6] = [b'#' as u16, b'3' as u16, b'2' as u16, b'7' as u16, b'7' as u16, b'0' as u16];
 
 /// A visible `#32770` window (dialog or property sheet, the wizard's class) owned by this process.
 fn has_visible_dialog() -> bool {
@@ -81,9 +81,12 @@ fn has_visible_dialog() -> bool {
         // SAFETY: `hwnd` comes from EnumWindows and `found` points to the bool owned by the caller below.
         unsafe {
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            let mut class = [0u16; 16];
+            if pid != GetCurrentProcessId() || !IsWindowVisible(hwnd).as_bool() {
+                return true.into();
+            }
+            let mut class = [0u16; 8];
             let len = GetClassNameW(hwnd, &mut class).max(0) as usize;
-            if pid == GetCurrentProcessId() && IsWindowVisible(hwnd).as_bool() && class[..len] == *"#32770".encode_utf16().collect::<Vec<_>>() {
+            if class[..len] == DIALOG_CLASS {
                 *(found.0 as *mut bool) = true;
                 return false.into();
             }

@@ -774,11 +774,7 @@ impl Controller {
         let job = || {
             let doc = self.doc.borrow();
             let picture = doc.picture.as_ref()?;
-            let name = match doc.path.as_deref().and_then(Path::file_name) {
-                Some(n) => n.to_string_lossy().into_owned(),
-                None => self.strings.borrow().get("SYSTEM_PASTED_CONTENT"),
-            };
-            Some((picture.current().clone(), name))
+            Some((picture.current().clone(), self.print_name(&doc)))
         };
         let Some((pixels, name)) = job() else { return };
         let started = print_preview::start(hwnd, pixels, &name, |outcome| {
@@ -822,11 +818,15 @@ impl Controller {
         if let Some(path) = doc.path.as_deref().filter(|p| !picture.modified() && photo_print::prints_as_is(p) && exists(p)) {
             return Ok(path.to_path_buf());
         }
-        let name = match doc.path.as_deref().and_then(Path::file_name) {
+        photo_print::write_temp(picture.current(), &self.print_name(&doc))
+    }
+
+    /// Job and file name of a print: the file's name, or the pasted-content text.
+    fn print_name(&self, doc: &Document) -> String {
+        match doc.path.as_deref().and_then(Path::file_name) {
             Some(n) => n.to_string_lossy().into_owned(),
             None => self.strings.borrow().get("SYSTEM_PASTED_CONTENT"),
-        };
-        photo_print::write_temp(picture.current(), &name)
+        }
     }
 
     /// The print UI closed: a failure shows the error dialog, a cancel nothing.

@@ -5,6 +5,7 @@ use windows::Win32::Foundation::{GlobalFree, HWND};
 use windows::Win32::Graphics::Gdi::{BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteDC, GetDeviceCaps, HALFTONE, HORZRES, LOGPIXELSX, SRCCOPY, SetStretchBltMode, StretchDIBits, VERTRES};
 use windows::Win32::Storage::Xps::{AbortDoc, DOCINFOW, EndDoc, EndPage, StartDocW, StartPage};
 use windows::Win32::UI::Controls::Dialogs::{PD_NOCURRENTPAGE, PD_NOPAGENUMS, PD_NOSELECTION, PD_RESULT_PRINT, PD_RETURNDC, PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGEXW, PrintDlgExW, START_PAGE_GENERAL};
+use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage};
 use windows::core::{HSTRING, PCWSTR};
 
 /// (x, y, w, h) in device pixels of the image enlarged or reduced to the page minus the margin, centered, aspect kept.
@@ -52,6 +53,19 @@ pub fn bgra_reduced(img: &RgbaImage, size: (u32, u32)) -> Vec<u8> {
         rgba_to_bgra(imageops::thumbnail(img, size.0.clamp(1, img.width()), size.1.clamp(1, img.height())).into_raw())
     } else {
         rgba_to_bgra(img.as_raw().clone())
+    }
+}
+
+/// After the event loop: waits up to `timeout_ms` for input and dispatches it, so print work reporting through this thread's queue still runs.
+pub fn pump_messages(timeout_ms: u32) {
+    // SAFETY: plain message pump on the calling thread.
+    unsafe {
+        MsgWaitForMultipleObjects(None, false, timeout_ms, QS_ALLINPUT);
+        let mut msg = MSG::default();
+        while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
     }
 }
 
