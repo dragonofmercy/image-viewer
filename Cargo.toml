@@ -4,7 +4,7 @@ members = ["viewer-core", "app"]
 
 [workspace.package]
 edition = "2024"
-version = "2.2.1"
+version = "2.3.0"
 
 [profile.release]
 lto = "thin"
