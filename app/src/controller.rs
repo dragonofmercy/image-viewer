@@ -20,6 +20,7 @@ use crate::crop::{self, Handle, Sel};
 use crate::document::{CropSession, Document, Loader, PictureCache, Route, Saver, Source, Stamp, frame_delay, next_icon_index, quality_for, reveal_offset, save_route, stamp};
 use crate::file_info;
 use crate::image_host::{ImageHost, buffer_of};
+use crate::win::print_preview::{self, Outcome};
 use crate::win::{clipboard, dialogs, locale, print, shell};
 use crate::{AppState, Commands, IconSizeItem, MainWindow, frame, ui_state, window_title};
 use windows::Win32::Foundation::HWND;
@@ -762,22 +763,44 @@ impl Controller {
         }
     }
 
-    /// `Context.Print`: the system print dialog, then the shown frame fitted on the page. The picture is copied out so no borrow spans the dialog.
+    /// `Context.Print`: the modern print UI with its preview, the shown frame fitted on the page. The picture is copied out so no borrow
+    /// spans the dialog. `modal` stays set until the print UI closes. When the modern UI cannot start, the classic dialog prints instead.
     fn print(&self) {
-        if self.dialog_open() {
+        if self.dialog_open() || self.modal.get() {
             return;
         }
         let Some(hwnd) = self.hwnd() else { return };
-        let (pixels, name) = {
+        let job = || {
             let doc = self.doc.borrow();
-            let Some(picture) = doc.picture.as_ref() else { return };
+            let picture = doc.picture.as_ref()?;
             let name = match doc.path.as_deref().and_then(Path::file_name) {
                 Some(n) => n.to_string_lossy().into_owned(),
                 None => self.strings.borrow().get("SYSTEM_PASTED_CONTENT"),
             };
-            (picture.current().clone(), name)
+            Some((picture.current().clone(), name))
         };
+        let Some((pixels, name)) = job() else { return };
+        self.modal.set(true);
+        let started = print_preview::start(hwnd, pixels, &name, |outcome| {
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(c) = current() {
+                    c.printed(outcome);
+                }
+            });
+        });
+        let Err(e) = started else { return };
+        eprintln!("cannot show the print preview, using the classic print dialog: {e}");
+        self.modal.set(false);
+        let Some((pixels, name)) = job() else { return };
         if let Some(Err(e)) = self.exclusive(move || print::print(hwnd, pixels, &name)) {
+            self.printed(Outcome::Failed(e));
+        }
+    }
+
+    /// The print UI closed: commands are taken again; a failure shows the error dialog, a cancel nothing.
+    fn printed(&self, outcome: Outcome) {
+        self.modal.set(false);
+        if let Outcome::Failed(e) = outcome {
             eprintln!("cannot print the image: {e}");
             self.show_error("SYSTEM_PRINTING_ERROR");
         }

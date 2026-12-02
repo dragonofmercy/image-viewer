@@ -2133,6 +2133,7 @@ dependencies = [
  "velopack",
  "viewer-core",
  "windows",
+ "windows-core",
  "winreg",
  "winresource",
 ]

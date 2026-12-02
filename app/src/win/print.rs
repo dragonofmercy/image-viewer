@@ -16,11 +16,9 @@ pub fn fit_page(image: (u32, u32), page: (i32, i32), margin: i32) -> (i32, i32, 
 }
 
 /// Half inch in DIPs (96 per inch), the margin kept inside the printable area.
-#[allow(dead_code)] // used by the print preview of a later task
 pub const PAGE_MARGIN_DIP: f32 = 48.0;
 
 /// (x, y, w, h) in DIPs of the image enlarged or reduced to `imageable` (x, y, w, h) minus the margin, centered, aspect kept.
-#[allow(dead_code)] // used by the print preview of a later task
 pub fn layout_dip(image: (u32, u32), imageable: (f32, f32, f32, f32), margin: f32) -> (f32, f32, f32, f32) {
     let (bx, by) = (imageable.0 + margin, imageable.1 + margin);
     let (bw, bh) = ((imageable.2 - 2.0 * margin).max(1.0), (imageable.3 - 2.0 * margin).max(1.0));
@@ -34,21 +32,38 @@ pub fn layout_dip(image: (u32, u32), imageable: (f32, f32, f32, f32), margin: f3
 
 /// Top-down BGRA composited over white (transparent pixels print as paper), reduced to `size` when that is smaller than the image.
 pub fn flatten_on_white(mut img: RgbaImage, size: (u32, u32)) -> Vec<u8> {
+    composite_on_white(&mut img);
+    if reduces(&img, size) { bgra_reduced(&img, size) } else { rgba_to_bgra(img.into_raw()) }
+}
+
+/// Composites `img` over white in place and makes it opaque; a second call changes nothing.
+pub fn composite_on_white(img: &mut RgbaImage) {
     // Composite first: thumbnail averages straight RGBA, so transparent black would darken the edges.
     for Rgba([r, g, b, a]) in img.pixels_mut() {
-        let a = u32::from(*a);
-        let over = |c: u8| ((u32::from(c) * a + 255 * (255 - a) + 127) / 255) as u8;
-        (*r, *g, *b) = (over(*r), over(*g), over(*b));
+        let alpha = u32::from(*a);
+        let over = |c: u8| ((u32::from(c) * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
+        (*r, *g, *b, *a) = (over(*r), over(*g), over(*b), 255);
     }
-    if size.0 < img.width() || size.1 < img.height() {
-        img = imageops::thumbnail(&img, size.0.clamp(1, img.width()), size.1.clamp(1, img.height()));
+}
+
+/// Top-down BGRA of `img`, reduced to `size` when that is smaller than the image. Alpha is copied: composite first.
+pub fn bgra_reduced(img: &RgbaImage, size: (u32, u32)) -> Vec<u8> {
+    if reduces(img, size) {
+        rgba_to_bgra(imageops::thumbnail(img, size.0.clamp(1, img.width()), size.1.clamp(1, img.height())).into_raw())
+    } else {
+        rgba_to_bgra(img.as_raw().clone())
     }
-    let mut bgra = img.into_raw();
-    for px in bgra.as_chunks_mut::<4>().0 {
-        px.swap(0, 2);
-        px[3] = 255;
+}
+
+fn reduces(img: &RgbaImage, size: (u32, u32)) -> bool {
+    size.0 < img.width() || size.1 < img.height()
+}
+
+fn rgba_to_bgra(mut px: Vec<u8>) -> Vec<u8> {
+    for p in px.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
     }
-    bgra
+    px
 }
 
 /// Shows the print dialog and prints `pixels` on the chosen printer. Ok(false) when the user cancelled.

@@ -21,6 +21,7 @@ mod win {
     pub mod dialogs;
     pub mod locale;
     pub mod print;
+    pub mod print_preview;
     pub mod shell;
     pub mod toast;
 }
