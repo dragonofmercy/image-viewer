@@ -18,8 +18,8 @@ export global Theme {
     // Over a material: Mica shows as is (1.x), acrylic under a veil so the image stands out; the bars share it to read as one pane.
     out property <color> veil: root.backdrop == 2 ? (root.dark ? #1d2026 : #ffffff).with-alpha(0.55) : transparent;
     out property <color> bar-background: root.backdrop == 0 ? root.app-bar-background : root.veil;
-    // Acrylic reads as one continuous pane: the separator lines would cut it in three (1.x).
-    out property <color> bar-separator: root.backdrop == 2 ? transparent : root.app-bar-border;
+    // A material reads as one continuous pane: the separator lines would cut it in three.
+    out property <color> bar-separator: root.backdrop == 0 ? root.app-bar-border : transparent;
     out property <color> window-background: root.dark ? #1d2026 : #f0f3f9;
     out property <color> combo-dropdown-background: root.dark ? #292c31 : #f9f9fb;
     out property <color> crop-thumb-border: root.dark ? #7f7f7f : #1875c5;
