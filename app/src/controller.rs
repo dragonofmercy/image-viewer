@@ -581,7 +581,7 @@ impl Controller {
             let Some(session) = doc.crop.take() else { return };
             crop::to_pixels(session.sel, image)
         };
-        self.edit(|p| p.crop(rect.0, rect.1, rect.2, rect.3));
+        self.edit(|p| p.crop(rect.0 as i32, rect.1 as i32, rect.2, rect.3));
     }
 
     /// `Context.CloseCropper` without a change: the animation resumes.

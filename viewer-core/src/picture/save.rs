@@ -97,18 +97,16 @@ impl Picture {
         self.modified = true;
     }
 
-    /// Clamped to the image bounds; an empty or fully outside rectangle does nothing.
-    pub fn crop(&mut self, x: u32, y: u32, w: u32, h: u32) {
-        let (iw, ih) = self.current().dimensions();
-        if x >= iw || y >= ih {
-            return;
-        }
-        let (w, h) = (w.min(iw - x), h.min(ih - y));
+    /// The rectangle may extend past the image: the area outside it is transparent. An empty rectangle does nothing.
+    pub fn crop(&mut self, x: i32, y: i32, w: u32, h: u32) {
         if w == 0 || h == 0 {
             return;
         }
+        let (iw, ih) = self.current().dimensions();
         for f in self.frames_mut() {
-            f.pixels = imageops::crop_imm(&f.pixels, x, y, w, h).to_image();
+            let mut canvas = RgbaImage::new(w, h);
+            imageops::replace(&mut canvas, &f.pixels, -i64::from(x), -i64::from(y));
+            f.pixels = canvas;
         }
         self.vector = None;
         if let Some((dw, dh)) = self.display {

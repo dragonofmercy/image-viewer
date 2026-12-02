@@ -41,24 +41,63 @@ fn modified_false_after_load_true_after_transform_false_after_save() {
 }
 
 #[test]
-fn crop_clamps_to_bounds() {
+fn crop_past_the_edge_pads_instead_of_clamping() {
     let dir = fixture_dir();
     let mut pic = load(&dir, "a.png", 40, 20);
     pic.crop(30, 10, 100, 100);
-    assert_eq!((pic.width(), pic.height()), (10, 10));
+    assert_eq!((pic.width(), pic.height()), (100, 100));
     assert_eq!(pic.current().get_pixel(0, 0).0, sample_image(40, 20).get_pixel(30, 10).0);
+    assert_eq!(pic.current().get_pixel(10, 0).0, [0, 0, 0, 0]);
 }
 
 #[test]
-fn crop_outside_or_empty_is_a_no_op() {
+fn crop_empty_is_a_no_op() {
     let dir = fixture_dir();
     let mut pic = load(&dir, "a.png", 40, 20);
-    pic.crop(40, 0, 10, 10);
-    pic.crop(0, 20, 10, 10);
     pic.crop(5, 5, 0, 10);
     pic.crop(5, 5, 10, 0);
     assert_eq!((pic.width(), pic.height()), (40, 20));
     assert!(!pic.modified());
+}
+
+#[test]
+fn crop_pads_with_transparency() {
+    let red = image::Rgba([255, 0, 0, 255]);
+    let mut pic = picture::load_from_rgba(image::RgbaImage::from_pixel(4, 4, red));
+    pic.crop(-2, -1, 8, 6);
+    assert_eq!((pic.width(), pic.height()), (8, 6));
+    assert_eq!(pic.current().get_pixel(0, 0).0, [0, 0, 0, 0]);
+    assert_eq!(*pic.current().get_pixel(2, 1), red);
+    assert_eq!(*pic.current().get_pixel(5, 4), red);
+    assert_eq!(pic.current().get_pixel(6, 5).0, [0, 0, 0, 0]);
+    assert!(pic.modified());
+}
+
+#[test]
+fn crop_outside_is_all_transparent() {
+    let mut pic = picture::load_from_rgba(image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255])));
+    pic.crop(10, 10, 3, 3);
+    assert_eq!((pic.width(), pic.height()), (3, 3));
+    assert!(pic.current().pixels().all(|p| p.0 == [0, 0, 0, 0]));
+}
+
+#[test]
+fn crop_pads_every_frame_of_an_animation() {
+    let dir = fixture_dir();
+    let src = dir.path().join("anim.gif");
+    let mut enc = image::codecs::gif::GifEncoder::new(std::fs::File::create(&src).unwrap());
+    for i in 0..2 {
+        enc.encode_frame(image::Frame::from_parts(image::RgbaImage::from_pixel(4, 4, anim_color(i)), 0, 0, image::Delay::from_numer_denom_ms(50, 1))).unwrap();
+    }
+    drop(enc);
+    let mut pic = picture::load_path(&src).unwrap();
+    assert!(pic.is_animated());
+    pic.crop(-1, -1, 6, 6);
+    for f in pic.frames() {
+        assert_eq!(f.pixels.dimensions(), (6, 6));
+        assert_eq!(f.pixels.get_pixel(0, 0).0, [0, 0, 0, 0]);
+        assert_eq!(f.pixels.get_pixel(1, 1).0[3], 255);
+    }
 }
 
 #[test]
@@ -227,4 +266,15 @@ fn svg_edits_drop_the_vector_and_keep_display_units() {
     pic.crop(0, 0, 256, 512);
     assert_eq!(pic.display_size(), (100, 200));
     assert_eq!(pic.dimensions_string(), "100 x 200");
+}
+
+#[test]
+fn svg_crop_with_padding_scales_display_units() {
+    let dir = fixture_dir();
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="red"/></svg>"#;
+    let mut pic = picture::load_path(&write_bytes(&dir, "p.svg", svg)).unwrap();
+    assert_eq!((pic.width(), pic.height()), (1024, 512));
+    pic.crop(-256, -128, 1536, 768);
+    assert_eq!((pic.width(), pic.height()), (1536, 768));
+    assert_eq!(pic.display_size(), (600, 300));
 }
