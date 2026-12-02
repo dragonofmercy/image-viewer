@@ -74,10 +74,10 @@ fn drop_full(present: &[bool], shown: Option<usize>) -> bool {
 /// What an overlay render was made for: view, view size (logical px) and scale factor.
 type OverlayKey = (View, (f32, f32), f32);
 
-/// Quiet time after the last view change before the overlay is rendered again.
 /// Room left around the image on each side while cropping, as a fraction of the area above the panel: the selection can go there.
 const CROP_MARGIN: f32 = 0.15;
 
+/// Quiet time after the last view change before the overlay is rendered again.
 const OVERLAY_DELAY: Duration = Duration::from_millis(100);
 
 /// Smallest view (logical px) worth fitting into: a fit against a few pixels would leave a useless zoom.
