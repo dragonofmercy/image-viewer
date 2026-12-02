@@ -19,6 +19,7 @@ pub use heif::{encode_av1_heif, encode_av1_heif_with_metadata};
 #[doc(hidden)]
 pub use jxl::encode_jxl;
 pub use save::{Flip, Rotate, SaveError};
+pub use svg::VectorSource;
 
 /// Cap on the pixel memory one decode may allocate: a failed allocation aborts the process, so hostile headers must fail before it. Lets a 200+ Mpx RGBA image through.
 pub const MAX_DECODE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
@@ -87,6 +88,10 @@ pub struct Picture {
     modified: bool,
     exif: Option<Vec<u8>>,
     icc: Option<Vec<u8>>,
+    /// Kept only while an SVG is unedited.
+    vector: Option<VectorSource>,
+    /// SVG units for anything loaded from an SVG, edits included; None for bitmaps.
+    display: Option<(u32, u32)>,
 }
 
 /// Loads an image file, dispatching on its lower-cased extension.
@@ -94,7 +99,14 @@ pub fn load_path(path: &Path) -> Result<Picture, LoadError> {
     let ext = extension_of(path).unwrap_or_default();
     match ext.as_str() {
         ".jpg" | ".jpeg" | ".bmp" | ".png" | ".gif" | ".tif" | ".tiff" | ".tga" | ".webp" => load_native(path),
-        ".svg" => Ok(Picture::from_rgba(svg::rasterize_svg(path)?, 32)),
+        ".svg" => {
+            let (raster, vector) = svg::load_svg(path)?;
+            Ok(Picture {
+                display: Some(vector.display),
+                vector: Some(vector),
+                ..Picture::from_rgba(raster, 32)
+            })
+        }
         ".ico" => Ok(Picture::from_icon_frames(ico::decode_ico(path)?)),
         ".heic" | ".heif" | ".avif" => {
             let d = heif::decode_heif(&std::fs::read(path)?)?;
@@ -158,6 +170,8 @@ impl Picture {
             modified: false,
             exif: None,
             icc: None,
+            vector: None,
+            display: None,
         }
     }
 
@@ -170,6 +184,8 @@ impl Picture {
             modified: false,
             exif: None,
             icc: None,
+            vector: None,
+            display: None,
         }
     }
 
@@ -208,8 +224,23 @@ impl Picture {
         self.current().height()
     }
 
+    /// SVG units for anything loaded from an SVG, the raster size otherwise.
+    pub fn display_size(&self) -> (u32, u32) {
+        self.display.unwrap_or_else(|| self.current().dimensions())
+    }
+
+    pub fn scalable(&self) -> bool {
+        self.display.is_some()
+    }
+
+    /// Some only for an unedited SVG.
+    pub fn vector(&self) -> Option<&VectorSource> {
+        self.vector.as_ref()
+    }
+
     pub fn dimensions_string(&self) -> String {
-        format!("{} x {}", self.width(), self.height())
+        let (w, h) = self.display_size();
+        format!("{w} x {h}")
     }
 
     pub fn depth_string(&self) -> String {

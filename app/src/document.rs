@@ -407,6 +407,7 @@ impl Saver {
     }
 
     /// Queues a save. Gives the picture back when the worker is not running.
+    #[allow(clippy::result_large_err)] // the Err is the Picture itself, handed back by value
     pub fn request(&self, picture: Picture, path: PathBuf, ext: String, quality: Option<u8>, done: impl FnOnce(Picture, Result<(), SaveError>) + Send + 'static) -> Result<(), Picture> {
         let job = SaveJob {
             picture,

@@ -212,3 +212,19 @@ fn save_to_unicode_path() {
     pic.save(&path, ".webp", Some(80)).unwrap();
     assert_eq!(picture::load_path(&path).unwrap().width(), 8);
 }
+
+#[test]
+fn svg_edits_drop_the_vector_and_keep_display_units() {
+    let dir = fixture_dir();
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="red"/></svg>"#;
+    let mut pic = picture::load_path(&write_bytes(&dir, "e.svg", svg)).unwrap();
+    assert_eq!((pic.width(), pic.height()), (1024, 512));
+    pic.rotate_flip(Rotate::Rotate90, Flip::None);
+    assert_eq!(pic.display_size(), (200, 400));
+    assert!(pic.vector().is_none());
+    assert!(pic.scalable());
+    assert_eq!((pic.width(), pic.height()), (512, 1024));
+    pic.crop(0, 0, 256, 512);
+    assert_eq!(pic.display_size(), (100, 200));
+    assert_eq!(pic.dimensions_string(), "100 x 200");
+}

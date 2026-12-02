@@ -71,5 +71,7 @@ fn collect<'a, D: ImageDecoder + AnimationDecoder<'a>>(mut decoder: D) -> Result
         modified: false,
         exif,
         icc,
+        vector: None,
+        display: None,
     })
 }

@@ -19,6 +19,9 @@ fn load_native_format_reports_dimensions() {
         assert_eq!((pic.width(), pic.height()), (4, 2), "{name}");
         assert_eq!(pic.dimensions_string(), "4 x 2", "{name}");
         assert!(!pic.is_animated(), "{name}");
+        assert_eq!(pic.display_size(), (4, 2), "{name}");
+        assert!(!pic.scalable(), "{name}");
+        assert!(pic.vector().is_none(), "{name}");
     }
 }
 
@@ -88,16 +91,42 @@ fn svg_text(w: u32, h: u32) -> String {
 }
 
 #[test]
-fn load_svg_rasters_within_the_size_cap() {
+fn load_svg_rasters_at_1024_longest_edge() {
     let dir = fixture_dir();
-    for ((w, h), (ew, eh)) in [((32, 32), (32, 32)), ((800, 600), (800, 600)), ((4096, 2048), (1024, 512)), ((1000, 4000), (256, 1024))] {
+    for ((w, h), (ew, eh)) in [((32, 32), (1024, 1024)), ((800, 600), (1024, 768)), ((4096, 2048), (1024, 512)), ((1000, 4000), (256, 1024))] {
         let p = write_bytes(&dir, "a.svg", svg_text(w, h).as_bytes());
         let pic = picture::load_path(&p).unwrap_or_else(|e| panic!("{w}x{h}: {e}"));
         assert_eq!((pic.width(), pic.height()), (ew, eh), "{w}x{h}");
         assert_eq!(pic.depth_string(), "32 bit");
         assert!(!pic.modified());
+        assert_eq!(pic.display_size(), (w, h));
+        assert!(pic.scalable());
+        assert!(pic.vector().is_some());
         assert_eq!(pic.current().get_pixel(ew / 2, eh / 2).0, [255, 0, 0, 255]);
     }
+}
+
+#[test]
+fn svg_display_size_rounds_to_at_least_one() {
+    let dir = fixture_dir();
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16.4" height="0.4"><rect width="16.4" height="0.4" fill="red"/></svg>"#;
+    let pic = picture::load_path(&write_bytes(&dir, "f.svg", svg)).unwrap();
+    assert_eq!(pic.display_size(), (16, 1));
+    assert_eq!(pic.width(), 1024);
+    assert!(pic.height() >= 1);
+}
+
+#[test]
+fn vector_source_renders_a_region() {
+    let dir = fixture_dir();
+    // Red on the right half only (x >= 2 of 4).
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect x="2" width="2" height="4" fill="red"/></svg>"#;
+    let pic = picture::load_path(&write_bytes(&dir, "r.svg", svg)).unwrap();
+    let out = pic.vector().unwrap().render(4, 4, 2.0, (1.0, 0.0)).unwrap();
+    assert_eq!(out.dimensions(), (4, 4));
+    assert_eq!(out.get_pixel(0, 1).0[3], 0); // unit x 1.0..1.5: outside the rect
+    assert_eq!(out.get_pixel(3, 1).0, [255, 0, 0, 255]); // unit x 2.5..3.0: inside
+    assert!(pic.vector().unwrap().render(0, 4, 2.0, (0.0, 0.0)).is_none());
 }
 
 #[test]

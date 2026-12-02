@@ -88,6 +88,12 @@ impl Picture {
                 Flip::Vertical => imageops::flip_vertical_in_place(img),
             }
         }
+        self.vector = None;
+        if let Some((dw, dh)) = self.display
+            && matches!(rotate, Rotate::Rotate90 | Rotate::Rotate270)
+        {
+            self.display = Some((dh, dw));
+        }
         self.modified = true;
     }
 
@@ -103,6 +109,11 @@ impl Picture {
         }
         for f in self.frames_mut() {
             f.pixels = imageops::crop_imm(&f.pixels, x, y, w, h).to_image();
+        }
+        self.vector = None;
+        if let Some((dw, dh)) = self.display {
+            let scaled = |n: u32, d: u32, r: u32| ((u64::from(n) * u64::from(d) + u64::from(r) / 2) / u64::from(r)).max(1) as u32;
+            self.display = Some((scaled(w, dw, iw), scaled(h, dh, ih)));
         }
         self.modified = true;
     }
