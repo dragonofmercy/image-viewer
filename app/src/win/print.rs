@@ -16,44 +16,23 @@ pub fn fit_page(image: (u32, u32), page: (i32, i32), margin: i32) -> (i32, i32, 
     (margin + (bw as i32 - w) / 2, margin + (bh as i32 - h) / 2, w, h)
 }
 
-/// Half inch in DIPs (96 per inch), the margin kept inside the printable area.
-pub const PAGE_MARGIN_DIP: f32 = 48.0;
-
-/// (x, y, w, h) in DIPs of the image enlarged or reduced to `imageable` (x, y, w, h) minus the margin, centered, aspect kept.
-pub fn layout_dip(image: (u32, u32), imageable: (f32, f32, f32, f32), margin: f32) -> (f32, f32, f32, f32) {
-    let (bx, by) = (imageable.0 + margin, imageable.1 + margin);
-    let (bw, bh) = ((imageable.2 - 2.0 * margin).max(1.0), (imageable.3 - 2.0 * margin).max(1.0));
-    if image.0 == 0 || image.1 == 0 {
-        return (bx, by, bw, bh);
-    }
-    let scale = (bw / image.0 as f32).min(bh / image.1 as f32);
-    let (w, h) = (image.0 as f32 * scale, image.1 as f32 * scale);
-    (bx + (bw - w) / 2.0, by + (bh - h) / 2.0, w, h)
-}
-
 /// Top-down BGRA composited over white (transparent pixels print as paper), reduced to `size` when that is smaller than the image.
 pub fn flatten_on_white(mut img: RgbaImage, size: (u32, u32)) -> Vec<u8> {
-    composite_on_white(&mut img);
-    if reduces(&img, size) { bgra_reduced(&img, size) } else { rgba_to_bgra(img.into_raw()) }
-}
-
-/// Composites `img` over white in place and makes it opaque; a second call changes nothing.
-pub fn composite_on_white(img: &mut RgbaImage) {
     // Composite first: thumbnail averages straight RGBA, so transparent black would darken the edges.
     for Rgba([r, g, b, a]) in img.pixels_mut() {
-        let alpha = u32::from(*a);
-        let over = |c: u8| ((u32::from(c) * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
-        (*r, *g, *b, *a) = (over(*r), over(*g), over(*b), 255);
+        let a = u32::from(*a);
+        let over = |c: u8| ((u32::from(c) * a + 255 * (255 - a) + 127) / 255) as u8;
+        (*r, *g, *b) = (over(*r), over(*g), over(*b));
     }
-}
-
-/// Top-down BGRA of `img`, reduced to `size` when that is smaller than the image. Alpha is copied: composite first.
-pub fn bgra_reduced(img: &RgbaImage, size: (u32, u32)) -> Vec<u8> {
-    if reduces(img, size) {
-        rgba_to_bgra(imageops::thumbnail(img, size.0.clamp(1, img.width()), size.1.clamp(1, img.height())).into_raw())
-    } else {
-        rgba_to_bgra(img.as_raw().clone())
+    if size.0 < img.width() || size.1 < img.height() {
+        img = imageops::thumbnail(&img, size.0.clamp(1, img.width()), size.1.clamp(1, img.height()));
     }
+    let mut bgra = img.into_raw();
+    for px in bgra.as_chunks_mut::<4>().0 {
+        px.swap(0, 2);
+        px[3] = 255;
+    }
+    bgra
 }
 
 /// After the event loop: waits up to `timeout_ms` for input and dispatches it, so print work reporting through this thread's queue still runs.
@@ -67,17 +46,6 @@ pub fn pump_messages(timeout_ms: u32) {
             DispatchMessageW(&msg);
         }
     }
-}
-
-fn reduces(img: &RgbaImage, size: (u32, u32)) -> bool {
-    size.0 < img.width() || size.1 < img.height()
-}
-
-fn rgba_to_bgra(mut px: Vec<u8>) -> Vec<u8> {
-    for p in px.as_chunks_mut::<4>().0 {
-        p.swap(0, 2);
-    }
-    px
 }
 
 /// Shows the print dialog and prints `pixels` on the chosen printer. Ok(false) when the user cancelled.
@@ -171,37 +139,9 @@ mod tests {
     }
 
     #[test]
-    fn layout_dip_cases() {
-        // A4 portrait in DIPs (793.7 x 1122.5) with a 20 DIP non-printable border: imageable 20,20 753.7x1082.5.
-        let imageable = (20.0, 20.0, 753.7, 1082.5);
-        // Landscape image limited by the width: box 657.7 wide at x = 68.
-        let (x, y, w, h) = layout_dip((2000, 1000), imageable, PAGE_MARGIN_DIP);
-        assert!((x - 68.0).abs() < 0.01 && (w - 657.7).abs() < 0.01 && (h - 328.85).abs() < 0.01);
-        assert!((y - (68.0 + (986.5 - 328.85) / 2.0)).abs() < 0.01);
-        // A 16x16 icon is enlarged to the box width.
-        let (_, _, w, h) = layout_dip((16, 16), imageable, PAGE_MARGIN_DIP);
-        assert!((w - 657.7).abs() < 0.01 && (h - 657.7).abs() < 0.01);
-        // A margin larger than the area leaves a positive box.
-        let (_, _, w, h) = layout_dip((10, 10), (0.0, 0.0, 50.0, 50.0), PAGE_MARGIN_DIP);
-        assert!(w > 0.0 && h > 0.0);
-        // An empty image gives the box itself.
-        assert_eq!(layout_dip((0, 0), imageable, PAGE_MARGIN_DIP), (68.0, 68.0, 657.7, 986.5));
-    }
-
-    #[test]
     fn transparent_pixels_print_white() {
         let img = RgbaImage::from_fn(2, 1, |x, _| if x == 0 { Rgba([255, 0, 0, 0]) } else { Rgba([0, 0, 255, 255]) });
         assert_eq!(flatten_on_white(img, (2, 1)), vec![255, 255, 255, 255, 255, 0, 0, 255]);
-    }
-
-    #[test]
-    fn composite_is_opaque_and_idempotent() {
-        let mut img = RgbaImage::from_fn(2, 1, |x, _| if x == 0 { Rgba([0, 0, 0, 128]) } else { Rgba([10, 20, 30, 0]) });
-        composite_on_white(&mut img);
-        let once = img.clone();
-        composite_on_white(&mut img);
-        assert_eq!(img, once);
-        assert_eq!(once.as_raw().as_slice(), &[127, 127, 127, 255, 255, 255, 255, 255]);
     }
 
     #[test]

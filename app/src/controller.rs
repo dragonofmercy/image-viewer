@@ -20,7 +20,6 @@ use crate::crop::{self, Handle, Sel};
 use crate::document::{CropSession, Document, Loader, PictureCache, Route, Saver, Source, Stamp, frame_delay, next_icon_index, quality_for, reveal_offset, save_route, stamp};
 use crate::file_info;
 use crate::image_host::{ImageHost, buffer_of};
-use crate::win::print_preview::{self, Outcome};
 use crate::win::{clipboard, dialogs, locale, photo_print, print, shell};
 use crate::{AppState, Commands, IconSizeItem, MainWindow, frame, ui_state, window_title};
 use windows::Win32::Foundation::HWND;
@@ -79,8 +78,6 @@ pub struct Controller {
     close_pending: Cell<bool>,
     /// A Save As dialog or the shell's recycle UI is up (`SavingProcess` in 1.x): a second save or delete queued meanwhile is dropped.
     modal: Cell<bool>,
-    /// The modern print UI was started and has not reported back: a failure to start another one then means it is still up.
-    printing: Cell<bool>,
     strings: Rc<RefCell<Strings>>,
     /// Frame timer of the playing animation. Held here so the controller dropping (or `stop_animation`) ends it.
     anim: slint::Timer,
@@ -103,7 +100,6 @@ impl Controller {
             saver: Saver::new(),
             close_pending: Cell::new(false),
             modal: Cell::new(false),
-            printing: Cell::new(false),
             strings,
             anim: slint::Timer::default(),
             trace: std::env::var_os("IMAGEVIEWER_TRACE").is_some(),
@@ -766,48 +762,29 @@ impl Controller {
         }
     }
 
-    /// Fallback of `print`: the modern print UI with its preview, the shown frame fitted on the page. The picture is copied out so no borrow
-    /// spans the dialog. The modern UI is modeless and prints a copy, so other commands stay available while it is open (and a print UI that
-    /// never reports back cannot lock the app). When it cannot start, the classic dialog prints instead, unless one is probably still up.
-    fn print_preview(&self) {
+    /// Fallback of `print`: the classic print dialog, the shown frame fitted on the page. The picture is copied out so no borrow spans the dialog.
+    fn print_classic(&self) {
         let Some(hwnd) = self.hwnd() else { return };
-        let job = || {
+        let (pixels, name) = {
             let doc = self.doc.borrow();
-            let picture = doc.picture.as_ref()?;
-            Some((picture.current().clone(), self.print_name(&doc)))
+            let Some(picture) = doc.picture.as_ref() else { return };
+            (picture.current().clone(), self.print_name(&doc))
         };
-        let Some((pixels, name)) = job() else { return };
-        let started = print_preview::start(hwnd, pixels, &name, |outcome| {
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(c) = current() {
-                    c.printed(outcome);
-                }
-            });
-        });
-        let Err(e) = started else {
-            self.printing.set(true);
-            return;
-        };
-        if self.printing.get() {
-            eprintln!("cannot show the print preview, one is probably still open: {e}");
-            return;
-        }
-        eprintln!("cannot show the print preview, using the classic print dialog: {e}");
-        let Some((pixels, name)) = job() else { return };
         if let Some(Err(e)) = self.exclusive(move || print::print(hwnd, pixels, &name)) {
-            self.printed(Outcome::Failed(e));
+            eprintln!("cannot print the image: {e}");
+            self.show_error("SYSTEM_PRINTING_ERROR");
         }
     }
 
     /// `Context.Print` in its Explorer form: the Windows photo printing wizard (layouts, copies, preview). It prints files, so a modified,
-    /// pasted or exotic-format picture goes through a temporary PNG. When the wizard cannot start, the print preview path takes over.
+    /// pasted or exotic-format picture goes through a temporary PNG. When the wizard cannot start, the classic print dialog takes over.
     fn print(&self) {
         if self.dialog_open() || self.modal.get() {
             return;
         }
         if let Err(e) = self.print_file().and_then(|file| photo_print::show(&file).map_err(|e| e.to_string())) {
-            eprintln!("cannot open the photo printing wizard, using the print preview: {e}");
-            self.print_preview();
+            eprintln!("cannot open the photo printing wizard, using the classic print dialog: {e}");
+            self.print_classic();
         }
     }
 
@@ -826,15 +803,6 @@ impl Controller {
         match doc.path.as_deref().and_then(Path::file_name) {
             Some(n) => n.to_string_lossy().into_owned(),
             None => self.strings.borrow().get("SYSTEM_PASTED_CONTENT"),
-        }
-    }
-
-    /// The print UI closed: a failure shows the error dialog, a cancel nothing.
-    fn printed(&self, outcome: Outcome) {
-        self.printing.set(false);
-        if let Outcome::Failed(e) = outcome {
-            eprintln!("cannot print the image: {e}");
-            self.show_error("SYSTEM_PRINTING_ERROR");
         }
     }
 
