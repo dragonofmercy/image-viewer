@@ -40,7 +40,6 @@ fn min_zoom(image: (u32, u32), view: Size) -> f32 {
 }
 
 /// Highest zoom: fixed for a bitmap, ten times the enlarged fit for a scalable image (a 16 px icon must still reach a useful size).
-#[allow(dead_code)] // used from the image host in the next commit
 pub fn max_zoom(image: (u32, u32), view: Size, scalable: bool) -> f32 {
     if scalable { MAX_ZOOM.max(10.0 * fit_zoom(image, view, true)) } else { MAX_ZOOM }
 }

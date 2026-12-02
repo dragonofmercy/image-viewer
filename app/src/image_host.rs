@@ -1,6 +1,6 @@
 //! View controller of the image area: owns the `View` (zoom and offset), the display pyramid, and pushes the result to the Slint properties.
 //!
-//! Interface for the loading and editing tasks: `ImageHost::new(&ui)`, `show(&RgbaImage)` (displays at the fit zoom), `clear()`, `fit()`, `fit_after_resize()`.
+//! Interface for the loading and editing tasks: `ImageHost::new(&ui)`, `show(&Picture)` (displays at the fit zoom), `clear()`, `fit()`, `fit_after_resize()`.
 //! Zoom and pan callbacks (wheel, drag, resize, `Commands.adjust/zoom-full/zoom-in/zoom-out`) are registered by `new`; `set_locked` turns
 //! them off for the cropper.
 
@@ -12,6 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use viewer_core::picture::Picture;
 
 /// Renderer image side limit: a level above it is never uploaded.
 const MAX_TEXTURE: u32 = 16384;
@@ -41,6 +42,11 @@ fn level_sizes(w: u32, h: u32) -> Vec<(u32, u32)> {
         sizes.push(((lw / 2).max(1), (lh / 2).max(1)));
     }
     sizes
+}
+
+/// Screen px per raster px for a view zoom in display units (they differ for a scalable picture: SVG units against its raster).
+fn raster_zoom(zoom: f32, display: (u32, u32), raster: (u32, u32)) -> f32 {
+    if raster.0 == 0 { zoom } else { zoom * display.0 as f32 / raster.0 as f32 }
 }
 
 /// First level that fits in a texture (the last one when none does, which cannot happen for realistic sizes).
@@ -136,7 +142,10 @@ fn build_levels(w: u32, h: u32, bytes: &[u8], sizes: &[(u32, u32)], first: usize
 
 #[derive(Default)]
 struct State {
+    /// Viewport size: display units (SVG units for a scalable picture, else the raster size).
     image: (u32, u32),
+    raster: (u32, u32),
+    scalable: bool,
     levels: Vec<Option<Image>>,
     shown: Option<usize>,
     view: Option<View>,
@@ -179,11 +188,11 @@ impl ImageHost {
             let whole = total.trunc();
             h.wheel_rest.set(total - whole);
             if whole != 0.0 {
-                h.update(|v, image, view| viewport::wheel(v, whole as i32, (x, y), image, view, viewport::MAX_ZOOM));
+                h.update(|v, image, view, max| viewport::wheel(v, whole as i32, (x, y), image, view, max));
             }
         });
         let h = host.clone();
-        ui.on_view_drag(move |dx, dy| h.unlocked_update(|v, image, view| viewport::pan(v, dx, dy, image, view, viewport::MAX_ZOOM)));
+        ui.on_view_drag(move |dx, dy| h.unlocked_update(|v, image, view, max| viewport::pan(v, dx, dy, image, view, max)));
         let h = host.clone();
         ui.on_view_resized(move || h.resized());
         let commands = ui.global::<Commands>();
@@ -194,11 +203,11 @@ impl ImageHost {
             }
         });
         let h = host.clone();
-        commands.on_zoom_full(move || h.unlocked_update(|_, image, view| viewport::centered(1.0, image, view, viewport::MAX_ZOOM)));
+        commands.on_zoom_full(move || h.unlocked_update(|_, image, view, max| viewport::centered(1.0, image, view, max)));
         let h = host.clone();
-        commands.on_zoom_in(move || h.unlocked_update(|v, image, view| viewport::step(v, 0.1, image, view, viewport::MAX_ZOOM)));
+        commands.on_zoom_in(move || h.unlocked_update(|v, image, view, max| viewport::step(v, 0.1, image, view, max)));
         let h = host.clone();
-        commands.on_zoom_out(move || h.unlocked_update(|v, image, view| viewport::step(v, -0.1, image, view, viewport::MAX_ZOOM)));
+        commands.on_zoom_out(move || h.unlocked_update(|v, image, view, max| viewport::step(v, -0.1, image, view, max)));
         host
     }
 
@@ -215,32 +224,33 @@ impl ImageHost {
         }
     }
 
-    /// Current zoom (view px per image px), 1.0 without an image.
+    /// Current zoom in screen px per raster px (not display unit), 1.0 without an image.
     pub fn zoom(&self) -> f32 {
-        self.state.borrow().view.map_or(1.0, |v| v.zoom)
+        let s = self.state.borrow();
+        s.view.map_or(1.0, |v| raster_zoom(v.zoom, s.image, s.raster))
     }
 
     /// A user zoom or pan: ignored while locked.
-    fn unlocked_update(&self, next: impl FnOnce(View, (u32, u32), (f32, f32)) -> View) {
+    fn unlocked_update(&self, next: impl FnOnce(View, (u32, u32), (f32, f32), f32) -> View) {
         if !self.locked.get() {
             self.update(next);
         }
     }
 
     /// Displays `pixels` at the fit zoom. Smaller levels are built on a worker thread and attached when ready.
-    pub fn show(&self, pixels: &RgbaImage) {
-        self.show_with(pixels, true);
+    pub fn show(&self, picture: &Picture) {
+        self.show_with(picture.current(), picture.display_size(), picture.scalable(), true);
     }
 
     /// Like `show` for a picture that will be played: level 0 only, so `set_frame` can swap the pixels without a pyramid to rebuild.
     pub fn show_animated(&self, pixels: &RgbaImage) {
-        self.show_with(pixels, false);
+        self.show_with(pixels, pixels.dimensions(), false, false);
     }
 
     /// Replaces the displayed pixels of an animated picture, keeping zoom and offsets. Ignored when the size differs from the shown image.
     pub fn set_frame(&self, pixels: Buffer) {
         let mut s = self.state.borrow_mut();
-        if s.image != (pixels.width(), pixels.height()) || s.levels.len() != 1 {
+        if s.raster != (pixels.width(), pixels.height()) || s.levels.len() != 1 {
             return;
         }
         let image = Image::from_rgba8(pixels);
@@ -252,7 +262,7 @@ impl ImageHost {
         }
     }
 
-    fn show_with(&self, pixels: &RgbaImage, pyramid: bool) {
+    fn show_with(&self, pixels: &RgbaImage, display: (u32, u32), scalable: bool, pyramid: bool) {
         let (w, h) = pixels.dimensions();
         if w == 0 || h == 0 {
             return self.clear();
@@ -269,7 +279,13 @@ impl ImageHost {
             ui.set_view_source(Image::default());
         }
         let token = self.token.fetch_add(1, Ordering::SeqCst) + 1;
-        *self.state.borrow_mut() = State { image: (w, h), levels, ..State::default() };
+        *self.state.borrow_mut() = State {
+            image: display,
+            raster: (w, h),
+            scalable,
+            levels,
+            ..State::default()
+        };
         self.fit();
         if sizes.len() > 1 {
             let latest = self.token.clone();
@@ -307,8 +323,10 @@ impl ImageHost {
         if let Some(ui) = self.ui.upgrade() {
             self.state.borrow_mut().fit_pending = !has_area((ui.get_view_width(), ui.get_view_height()));
         }
-        self.update(|_, image, view| View {
-            zoom: viewport::fit_zoom(image, view, false),
+        // Read before `update`, which holds the state borrowed while the closure runs.
+        let scalable = self.state.borrow().scalable;
+        self.update(|_, image, view, _| View {
+            zoom: viewport::fit_zoom(image, view, scalable),
             offset_x: 0.0,
             offset_y: 0.0,
         });
@@ -325,11 +343,7 @@ impl ImageHost {
         let (fit_now, pending) = resolve_pending(self.state.borrow().fit_pending, (ui.get_view_width(), ui.get_view_height()));
         self.state.borrow_mut().fit_pending = pending;
         // The cropper keeps the image fitted: its selection is in image pixels, so the overlay follows. A fitted image follows the window.
-        if fit_now || self.locked.get() || self.state.borrow().fitted {
-            self.fit()
-        } else {
-            self.update(|v, image, view| viewport::clamp(v, image, view, viewport::MAX_ZOOM))
-        }
+        if fit_now || self.locked.get() || self.state.borrow().fitted { self.fit() } else { self.update(viewport::clamp) }
     }
 
     fn attach(&self, token: u64, index: usize, buffer: Buffer) {
@@ -344,11 +358,11 @@ impl ImageHost {
             s.levels[index] = Some(Image::from_rgba8(buffer));
             s.shown = None;
         }
-        self.update(|v, _, _| v);
+        self.update(|v, _, _, _| v);
     }
 
     /// Computes the next view from the current one, clamps it and pushes everything to the UI. No-op without an image.
-    fn update(&self, next: impl FnOnce(View, (u32, u32), (f32, f32)) -> View) {
+    fn update(&self, next: impl FnOnce(View, (u32, u32), (f32, f32), f32) -> View) {
         let Some(ui) = self.ui.upgrade() else { return };
         let mut view_size = (ui.get_view_width(), ui.get_view_height());
         if self.locked.get() {
@@ -359,16 +373,17 @@ impl ImageHost {
         if s.levels.is_empty() {
             return;
         }
-        let image = s.image;
+        let (image, raster, scalable) = (s.image, s.raster, s.scalable);
+        let max = viewport::max_zoom(image, view_size, scalable);
         let current = s.view.unwrap_or(View { zoom: 1.0, offset_x: 0.0, offset_y: 0.0 });
-        let view = viewport::clamp(next(current, image, view_size), image, view_size, viewport::MAX_ZOOM);
+        let view = viewport::clamp(next(current, image, view_size, max), image, view_size, max);
         s.view = Some(view);
         let (x, y, w, h) = viewport::image_rect(view, image, view_size);
-        let want = viewport::level_for(view.zoom * scale, s.levels.len());
+        let want = viewport::level_for(raster_zoom(view.zoom, image, raster) * scale, s.levels.len());
         if want == 0
             && s.levels[0].is_none()
-            && image.0.max(image.1) <= MAX_TEXTURE
-            && let Some(buffer) = self.full.borrow().as_ref().and_then(|full| full()).filter(|b| (b.width(), b.height()) == image)
+            && raster.0.max(raster.1) <= MAX_TEXTURE
+            && let Some(buffer) = self.full.borrow().as_ref().and_then(|full| full()).filter(|b| (b.width(), b.height()) == raster)
         {
             s.levels[0] = Some(Image::from_rgba8(buffer));
         }
@@ -378,7 +393,7 @@ impl ImageHost {
         if source.is_some() {
             s.shown = level;
         }
-        let adjust = !viewport::is_fit(&view, image, view_size, false);
+        let adjust = !viewport::is_fit(&view, image, view_size, scalable);
         s.fitted = !adjust;
         // The Slint source holds its own clone; `update` copies level 0 back when the zoom asks for it again.
         if drop_full(&present, s.shown) {
@@ -389,7 +404,7 @@ impl ImageHost {
         ui.set_view_y(y);
         ui.set_view_w(w);
         ui.set_view_h(h);
-        ui.set_view_smooth(view.zoom < 4.0);
+        ui.set_view_smooth(scalable || view.zoom < 4.0);
         if let Some(source) = source {
             ui.set_view_source(source);
         }
@@ -412,6 +427,13 @@ mod tests {
             true
         });
         out
+    }
+
+    #[test]
+    fn raster_zoom_converts_display_units() {
+        assert_eq!(raster_zoom(2.0, (16, 16), (1024, 1024)), 2.0 * 16.0 / 1024.0);
+        assert_eq!(raster_zoom(0.5, (800, 600), (800, 600)), 0.5);
+        assert_eq!(raster_zoom(1.0, (0, 0), (0, 0)), 1.0);
     }
 
     #[test]

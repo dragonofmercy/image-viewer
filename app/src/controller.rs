@@ -383,7 +383,7 @@ impl Controller {
         let show_start = requested.map(|_| Instant::now());
         match &picture {
             Some(p) if p.is_animated() => self.host.show_animated(p.current()),
-            Some(p) => self.host.show(p.current()),
+            Some(p) => self.host.show(p),
             None => self.host.clear(),
         }
         if let (Some(requested), Some(show_start)) = (requested, show_start) {
@@ -607,7 +607,7 @@ impl Controller {
             self.stop_animation();
             self.host.show_animated(picture.current());
         } else {
-            self.host.show(picture.current());
+            self.host.show(&picture);
         }
         self.doc.borrow_mut().picture = Some(picture);
         self.refresh_ui();
@@ -932,7 +932,7 @@ impl Controller {
         let changed = picture.has_icon_sizes() && index < picture.icon_size_count() && index != picture.icon_size_index();
         if changed {
             picture.select_icon_size(index);
-            self.host.show(picture.current());
+            self.host.show(&picture);
         }
         let shown = picture.icon_size_index();
         self.doc.borrow_mut().picture = Some(picture);
@@ -976,7 +976,14 @@ impl Controller {
                 return;
             }
             let inputs = doc.inputs();
-            let dimensions = doc.picture.as_ref().map(|p| format!("{}x{}", p.width(), p.height())).unwrap_or_default();
+            let dimensions = doc
+                .picture
+                .as_ref()
+                .map(|p| {
+                    let (w, h) = p.display_size();
+                    format!("{w}x{h}")
+                })
+                .unwrap_or_default();
             (inputs, dimensions, doc.error.clone())
         };
         self.host.set_locked(inputs.cropping);
