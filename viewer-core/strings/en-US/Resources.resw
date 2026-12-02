@@ -49,7 +49,7 @@
     <value>Rendering</value>
   </data>
   <data name="SETTINGS_FIELD_BACKDROP_OPAQUE" xml:space="preserve">
-    <value>Opaque</value>
+    <value>Solid</value>
   </data>
   <data name="SETTINGS_FIELD_BACKDROP_MICA" xml:space="preserve">
     <value>Mica</value>
