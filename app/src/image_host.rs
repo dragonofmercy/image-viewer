@@ -463,7 +463,7 @@ impl ImageHost {
             return;
         }
         let Some(buffer) = buffer else {
-            // Failed render: the next timer tick for this view tries again.
+            // Failed render: forgotten, so the request after the next view change retries it.
             self.requested.set(None);
             return;
         };

@@ -20,11 +20,22 @@ pub struct Request {
 }
 
 /// The visible part, its size in physical px (capped by the physical view, so memory never grows with the zoom) and physical px per unit.
+/// The part is widened to whole physical pixels of the view, so the render is placed pixel for pixel instead of resampled.
 pub fn plan(v: View, image: (u32, u32), view: (f32, f32), scale_factor: f32) -> Option<(Part, (u32, u32), f32)> {
-    let part = viewport::visible_part(v, image, view)?;
+    let visible = viewport::visible_part(v, image, view)?;
+    let (rx, ry, rw, rh) = viewport::part_rect(v, image, view, visible);
+    let (ix, iy, _, _) = viewport::image_rect(v, image, view);
     let k = v.zoom * scale_factor;
-    let side = |len: f32, view: f32| ((len * k).ceil() as u32).clamp(1, ((view * scale_factor).ceil() as u32).max(1));
-    Some((part, (side(part.2, view.0), side(part.3, view.1)), k))
+    // Physical start and length on one axis, snapped outward and kept inside the physical view.
+    let snap = |pos: f32, len: f32, view: f32| {
+        let limit = (view * scale_factor).ceil().max(1.0);
+        let from = (pos * scale_factor).floor().clamp(0.0, limit - 1.0);
+        let to = ((pos + len) * scale_factor).ceil().clamp(from + 1.0, limit);
+        (from, to - from)
+    };
+    let ((x, w), (y, h)) = (snap(rx, rw, view.0), snap(ry, rh, view.1));
+    let part = ((x / scale_factor - ix) / v.zoom, (y / scale_factor - iy) / v.zoom, w / k, h / k);
+    Some((part, (w as u32, h as u32), k))
 }
 
 /// A render is shown only for the picture still displayed and the latest request.
@@ -75,6 +86,25 @@ mod tests {
         assert_eq!(size, (1200, 900));
         assert_eq!(k, 3.0);
         assert!(plan(v, (2000, 1500), (0.0, 0.0), 1.0).is_none());
+    }
+
+    #[test]
+    fn plan_snaps_to_physical_pixels() {
+        let (v, image, view, sf) = (View { zoom: 1.37, offset_x: 13.3, offset_y: 7.9 }, (2000, 1500), (800.0, 600.0), 1.25);
+        let (part, size, _) = plan(v, image, view, sf).unwrap();
+        let (x, y, w, h) = crate::viewport::part_rect(v, image, view, part);
+        for n in [x * sf, y * sf, w * sf, h * sf] {
+            assert!((n - n.round()).abs() < 1e-3, "{n}");
+        }
+        assert_eq!(size, ((w * sf).round() as u32, (h * sf).round() as u32));
+        // Centered on an axis (image smaller than the view): the fractional image position is snapped too.
+        let (v, image) = (View { zoom: 1.37, offset_x: 0.0, offset_y: 0.0 }, (333, 222));
+        let (part, size, _) = plan(v, image, view, sf).unwrap();
+        let (x, y, w, h) = crate::viewport::part_rect(v, image, view, part);
+        for n in [x * sf, y * sf, w * sf, h * sf] {
+            assert!((n - n.round()).abs() < 1e-3, "{n}");
+        }
+        assert_eq!(size, ((w * sf).round() as u32, (h * sf).round() as u32));
     }
 
     #[test]
