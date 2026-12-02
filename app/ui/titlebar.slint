@@ -33,7 +33,7 @@ export component CaptionButtons inherits HorizontalLayout {
 
 export component TitleBar inherits Rectangle {
     in property <string> title-text;
-    background: Theme.app-bar-background;
+    background: Theme.bar-background;
 
     VerticalLayout {
         HorizontalLayout {
@@ -61,7 +61,7 @@ export component TitleBar inherits Rectangle {
         }
         Rectangle {
             height: 1px;
-            background: Theme.app-bar-border;
+            background: Theme.bar-separator;
         }
     }
 }

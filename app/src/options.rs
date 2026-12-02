@@ -3,16 +3,18 @@
 use crate::install::REPOSITORY_URL;
 use crate::updates::{State, Updates};
 use crate::win::locale::format_file_time;
-use crate::{AboutState, Commands, MainWindow, SettingsState, Tr, choose_theme};
+use crate::{AboutState, Commands, MainWindow, SettingsState, Tr, choose_backdrop, choose_theme};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use viewer_core::culture::{AVAILABLE_LANGUAGES, Strings, index_of, native_name, resolve_language};
 use viewer_core::format::uc_first;
-use viewer_core::settings::{Settings, Theme as ThemeSetting};
+use viewer_core::settings::{Backdrop, Settings, Theme as ThemeSetting};
 
 const UPDATE_INTERVALS: [&str; 4] = ["day", "week", "month", ""];
 const THEMES: [ThemeSetting; 3] = [ThemeSetting::Default, ThemeSetting::Light, ThemeSetting::Dark];
+/// Order of the Rendering combo box.
+const BACKDROPS: [Backdrop; 4] = [Backdrop::Opaque, Backdrop::Mica, Backdrop::MicaAlt, Backdrop::Acrylic];
 
 /// (label, tag) of the language dropdown: the system default (empty tag), then the native names.
 fn language_entries(system_label: &str) -> Vec<(String, String)> {
@@ -63,6 +65,7 @@ pub fn install(ui: &MainWindow, strings: &Rc<RefCell<Strings>>, updates: &Rc<Upd
         state.set_language_labels(language_labels(&s.borrow()));
         state.set_language_index(index_of_language(&stored.language()) as i32);
         state.set_theme_index(THEMES.iter().position(|t| *t == stored.theme()).unwrap_or(0) as i32);
+        state.set_backdrop_index(BACKDROPS.iter().position(|b| *b == stored.backdrop()).unwrap_or(0) as i32);
         state.set_interval_index(index_of_interval(&stored.update_interval()) as i32);
         state.set_jpeg_quality(i32::from(stored.jpeg_quality()));
         state.set_webp_quality(i32::from(stored.webp_quality()));
@@ -90,6 +93,12 @@ pub fn install(ui: &MainWindow, strings: &Rc<RefCell<Strings>>, updates: &Rc<Upd
     state.on_theme_chosen(move |i| {
         if let (Some(theme), Some(ui)) = (THEMES.get(i as usize).copied(), weak.upgrade()) {
             choose_theme(&ui, theme);
+        }
+    });
+    let weak = ui.as_weak();
+    state.on_backdrop_chosen(move |i| {
+        if let (Some(backdrop), Some(ui)) = (BACKDROPS.get(i as usize).copied(), weak.upgrade()) {
+            choose_backdrop(&ui, backdrop);
         }
     });
     state.on_interval_chosen(|i| save("update interval", Settings::app().set_update_interval(UPDATE_INTERVALS.get(i as usize).copied().unwrap_or(""))));

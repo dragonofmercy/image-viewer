@@ -45,6 +45,21 @@
   <data name="SETTINGS_FIELD_THEME_DARK" xml:space="preserve">
     <value>Dark</value>
   </data>
+  <data name="SETTINGS_FIELD_BACKDROP" xml:space="preserve">
+    <value>Rendering</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_OPAQUE" xml:space="preserve">
+    <value>Opaque</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_MICA" xml:space="preserve">
+    <value>Mica</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_MICA_ALT" xml:space="preserve">
+    <value>Mica Alt</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_ACRYLIC" xml:space="preserve">
+    <value>Acrylic</value>
+  </data>
   <data name="SETTINGS_FIELD_UPDATE_INTERVAL" xml:space="preserve">
     <value>Find updates</value>
   </data>

@@ -45,6 +45,21 @@
   <data name="SETTINGS_FIELD_THEME_DARK" xml:space="preserve">
     <value>深色</value>
   </data>
+  <data name="SETTINGS_FIELD_BACKDROP" xml:space="preserve">
+    <value>渲染</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_OPAQUE" xml:space="preserve">
+    <value>不透明</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_MICA" xml:space="preserve">
+    <value>云母</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_MICA_ALT" xml:space="preserve">
+    <value>云母 Alt</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_ACRYLIC" xml:space="preserve">
+    <value>亚克力</value>
+  </data>
   <data name="SETTINGS_FIELD_UPDATE_INTERVAL" xml:space="preserve">
     <value>检查更新</value>
   </data>

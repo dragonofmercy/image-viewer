@@ -11,9 +11,10 @@ use std::time::Duration;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
+use viewer_core::settings::Backdrop;
 use viewer_core::settings::{Settings, WindowState};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMSBT_TABBEDWINDOW, DWMSBT_TRANSIENTWINDOW, DWMWA_CLOAK, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Ole::RevokeDragDrop;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
@@ -107,6 +108,18 @@ pub fn set_dark_title(hwnd: HWND, dark: bool) {
     unsafe {
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, std::ptr::from_ref(&value).cast(), size_of::<i32>() as u32);
     }
+}
+
+/// Asks DWM for the material behind the window; false where it has none (before Windows 11 22H2), the caller then stays opaque.
+/// The frame is not extended into the client area: DWM would draw its own caption buttons there, over the Slint ones.
+pub fn set_backdrop(hwnd: HWND, backdrop: Backdrop) -> bool {
+    let value = match backdrop {
+        Backdrop::Opaque => DWMSBT_NONE,
+        Backdrop::Mica => DWMSBT_MAINWINDOW,
+        Backdrop::Acrylic => DWMSBT_TRANSIENTWINDOW,
+        Backdrop::MicaAlt => DWMSBT_TABBEDWINDOW,
+    };
+    unsafe { DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, std::ptr::from_ref(&value).cast(), size_of_val(&value) as u32) }.is_ok()
 }
 
 /// Registers the callback run on the UI thread when the OS color mode or accent changes (`WM_SETTINGCHANGE` "ImmersiveColorSet").

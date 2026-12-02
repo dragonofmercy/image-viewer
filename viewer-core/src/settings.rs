@@ -14,6 +14,15 @@ pub enum Theme {
     Dark = 2,
 }
 
+/// Window material (1.x `Backdrop`, same stored values; Mica Alt is new in 2.x).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backdrop {
+    Opaque = 0,
+    Mica = 1,
+    Acrylic = 2,
+    MicaAlt = 3,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowState {
     Normal = 0,
@@ -103,6 +112,19 @@ impl Settings {
 
     pub fn set_theme(&self, v: Theme) -> std::io::Result<()> {
         self.write_dword("Theme", v as u32)
+    }
+
+    pub fn backdrop(&self) -> Backdrop {
+        match self.dword("Backdrop") {
+            Some(1) => Backdrop::Mica,
+            Some(2) => Backdrop::Acrylic,
+            Some(3) => Backdrop::MicaAlt,
+            _ => Backdrop::Opaque,
+        }
+    }
+
+    pub fn set_backdrop(&self, v: Backdrop) -> std::io::Result<()> {
+        self.write_dword("Backdrop", v as u32)
     }
 
     pub fn pos_x(&self) -> Option<i32> {

@@ -31,7 +31,7 @@ use slint::platform::WindowEvent;
 use std::cell::RefCell;
 use std::rc::Rc;
 use viewer_core::culture::{Strings, resolve_language};
-use viewer_core::settings::{Settings, Theme as ThemeSetting, WindowState};
+use viewer_core::settings::{Backdrop, Settings, Theme as ThemeSetting, WindowState};
 use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::core::PWSTR;
 
@@ -71,6 +71,21 @@ fn apply_theme(ui: &MainWindow, setting: ThemeSetting) {
     if let Some(hwnd) = frame::hwnd_of(ui.window()) {
         frame::set_dark_title(hwnd, dark);
     }
+    apply_backdrop(ui, Settings::app().backdrop());
+}
+
+/// Sets the window material; surfaces stay opaque where the system has none (1.x falls back to Basic the same way).
+fn apply_backdrop(ui: &MainWindow, setting: Backdrop) {
+    let supported = frame::hwnd_of(ui.window()).is_none_or(|hwnd| frame::set_backdrop(hwnd, setting));
+    ui.global::<Theme>().set_backdrop(if supported { setting } else { Backdrop::Opaque } as i32);
+}
+
+/// Saves the material the user chose and applies it.
+pub(crate) fn choose_backdrop(ui: &MainWindow, setting: Backdrop) {
+    if let Err(e) = Settings::app().set_backdrop(setting) {
+        eprintln!("cannot save the backdrop: {e}");
+    }
+    apply_backdrop(ui, setting);
 }
 
 /// Saves the theme the user chose and applies it.

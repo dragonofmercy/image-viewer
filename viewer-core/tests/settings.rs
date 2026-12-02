@@ -165,3 +165,17 @@ fn writes_use_the_1x_value_types() {
     assert_eq!(&t.bytes[..], &2u32.to_le_bytes()[..]);
     assert_eq!(sb.raw("JpegQuality").vtype, REG_DWORD);
 }
+
+#[test]
+fn backdrop_round_trips_with_the_1x_values() {
+    let sb = Sandbox::new();
+    let s = sb.settings();
+    assert_eq!(s.backdrop(), Backdrop::Opaque);
+    sb.put_dword("Backdrop", 2);
+    assert_eq!(s.backdrop(), Backdrop::Acrylic);
+    s.set_backdrop(Backdrop::MicaAlt).unwrap();
+    assert_eq!(&sb.raw("Backdrop").bytes[..], &3u32.to_le_bytes()[..]);
+    assert_eq!(s.backdrop(), Backdrop::MicaAlt);
+    sb.put_dword("Backdrop", 9);
+    assert_eq!(s.backdrop(), Backdrop::Opaque);
+}

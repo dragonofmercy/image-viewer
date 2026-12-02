@@ -150,6 +150,21 @@
   <data name="SETTINGS_FIELD_THEME_DARK" xml:space="preserve">
     <value>Escuro</value>
   </data>
+  <data name="SETTINGS_FIELD_BACKDROP" xml:space="preserve">
+    <value>Renderização</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_OPAQUE" xml:space="preserve">
+    <value>Opaco</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_MICA" xml:space="preserve">
+    <value>Mica</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_MICA_ALT" xml:space="preserve">
+    <value>Mica Alt</value>
+  </data>
+  <data name="SETTINGS_FIELD_BACKDROP_ACRYLIC" xml:space="preserve">
+    <value>Acrílico</value>
+  </data>
   <data name="SETTINGS_FIELD_UPDATE_INTERVAL" xml:space="preserve">
     <value>Buscar atualizações</value>
   </data>
