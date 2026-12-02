@@ -359,10 +359,8 @@ impl ImageHost {
         if let Some(ui) = self.ui.upgrade() {
             self.state.borrow_mut().fit_pending = !has_area((ui.get_view_width(), ui.get_view_height()));
         }
-        // Read before `update`, which holds the state borrowed while the closure runs.
-        let scalable = self.state.borrow().scalable;
         self.update(|_, image, view, _| View {
-            zoom: viewport::fit_zoom(image, view, scalable),
+            zoom: viewport::fit_zoom(image, view, false),
             offset_x: 0.0,
             offset_y: 0.0,
         });
@@ -503,7 +501,7 @@ impl ImageHost {
         if source.is_some() {
             s.shown = level;
         }
-        let adjust = !viewport::is_fit(&view, image, view_size, scalable);
+        let adjust = !viewport::is_fit(&view, image, view_size);
         s.fitted = !adjust;
         // The Slint source holds its own clone; `update` copies level 0 back when the zoom asks for it again.
         if drop_full(&present, s.shown) {

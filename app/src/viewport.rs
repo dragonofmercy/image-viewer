@@ -126,8 +126,8 @@ pub fn image_rect(v: View, image: (u32, u32), view: Size) -> (f32, f32, f32, f32
 }
 
 /// True when the zoom is the fit zoom (the 100% button then shows instead of the adjust button).
-pub fn is_fit(v: &View, image: (u32, u32), view: Size, upscale: bool) -> bool {
-    (v.zoom - fit_zoom(image, view, upscale)).abs() < 0.0005
+pub fn is_fit(v: &View, image: (u32, u32), view: Size) -> bool {
+    (v.zoom - fit_zoom(image, view, false)).abs() < 0.0005
 }
 
 /// Zoom `zoom` centered in the view (offsets of the centered scroll position).
@@ -269,8 +269,8 @@ mod tests {
     #[test]
     fn is_fit_and_centered() {
         let image = (1600, 1200);
-        assert!(is_fit(&view(0.5, 0.0, 0.0), image, VIEW, false));
-        assert!(!is_fit(&view(1.0, 0.0, 0.0), image, VIEW, false));
+        assert!(is_fit(&view(0.5, 0.0, 0.0), image, VIEW));
+        assert!(!is_fit(&view(1.0, 0.0, 0.0), image, VIEW));
         assert_eq!(centered(1.0, image, VIEW, MAX_ZOOM), view(1.0, 400.0, 300.0));
     }
 
