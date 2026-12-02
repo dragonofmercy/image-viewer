@@ -71,13 +71,14 @@ fn apply_theme(ui: &MainWindow, setting: ThemeSetting) {
     if let Some(hwnd) = frame::hwnd_of(ui.window()) {
         frame::set_dark_title(hwnd, dark);
     }
-    apply_backdrop(ui, Settings::app().backdrop());
 }
 
-/// Sets the window material; surfaces stay opaque where the system has none (1.x falls back to Basic the same way).
+/// Sets the window material (DWM keeps it across theme changes); surfaces stay opaque where the system has none (1.x falls back to Basic the same way).
 fn apply_backdrop(ui: &MainWindow, setting: Backdrop) {
-    let supported = frame::hwnd_of(ui.window()).is_none_or(|hwnd| frame::set_backdrop(hwnd, setting));
-    ui.global::<Theme>().set_backdrop(if supported { setting } else { Backdrop::Opaque } as i32);
+    let shown = if frame::hwnd_of(ui.window()).is_some_and(|hwnd| frame::set_backdrop(hwnd, setting)) { setting } else { Backdrop::Opaque };
+    let global = ui.global::<Theme>();
+    global.set_material(shown != Backdrop::Opaque);
+    global.set_acrylic(shown == Backdrop::Acrylic);
 }
 
 /// Saves the material the user chose and applies it.
@@ -154,7 +155,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let weak = ui.as_weak();
     frame::install_when_ready(&ui, move |_| {
         if let Some(ui) = weak.upgrade() {
-            apply_theme(&ui, Settings::app().theme());
+            let settings = Settings::app();
+            apply_theme(&ui, settings.theme());
+            apply_backdrop(&ui, settings.backdrop());
         }
     });
     let weak = ui.as_weak();

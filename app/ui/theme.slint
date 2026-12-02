@@ -1,8 +1,9 @@
 export global Theme {
     in property <bool> dark: true;
     in property <color> accent: #60cdff;
-    // Window material, as stored (settings Backdrop): 0 opaque, 1 Mica, 2 Acrylic, 3 Mica Alt.
-    in property <int> backdrop;
+    // A window material (Mica, Mica Alt, acrylic) shows behind the surfaces; set from Rust where the system supports it.
+    in property <bool> material;
+    in property <bool> acrylic;
 
     out property <color> accent-hover: root.accent.with-alpha(0.9);
     out property <color> accent-pressed: root.accent.with-alpha(0.8);
@@ -12,14 +13,15 @@ export global Theme {
     out property <color> app-bar-background: root.dark ? #1a202f : #f0f3f9;
     out property <color> app-bar-border: root.dark ? #32363f : #dde0e5;
     // Over acrylic the usual hover blends into the blur (1.x RedrawTitleBar).
-    out property <color> title-button-hover: root.backdrop == 2 ? (root.dark ? #545454 : #bebebe) : root.dark ? #32363f : #dbdbdb;
+    out property <color> title-button-hover: root.acrylic ? (root.dark ? #545454 : #bebebe) : (root.dark ? #32363f : #dbdbdb);
     out property <color> title-button-pressed: root.dark ? #494d55 : #c0c2c7;
-    out property <color> image-background: root.backdrop == 0 ? (root.dark ? #1d2026 : #ffffff) : root.veil;
+    property <color> image-solid: root.dark ? #1d2026 : #ffffff;
+    out property <color> image-background: root.material ? root.veil : root.image-solid;
     // Over a material: Mica shows as is (1.x), acrylic under a veil so the image stands out; the bars share it to read as one pane.
-    out property <color> veil: root.backdrop == 2 ? (root.dark ? #1d2026 : #ffffff).with-alpha(0.55) : transparent;
-    out property <color> bar-background: root.backdrop == 0 ? root.app-bar-background : root.veil;
+    out property <color> veil: root.acrylic ? root.image-solid.with-alpha(0.55) : transparent;
+    out property <color> bar-background: root.material ? root.veil : root.app-bar-background;
     // A material reads as one continuous pane: the separator lines would cut it in three.
-    out property <color> bar-separator: root.backdrop == 0 ? root.app-bar-border : transparent;
+    out property <color> bar-separator: root.material ? transparent : root.app-bar-border;
     out property <color> window-background: root.dark ? #1d2026 : #f0f3f9;
     out property <color> combo-dropdown-background: root.dark ? #292c31 : #f9f9fb;
     out property <color> crop-thumb-border: root.dark ? #7f7f7f : #1875c5;

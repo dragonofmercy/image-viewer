@@ -96,7 +96,7 @@ export component MainWindow inherits Window {
     icon: @image-url("../assets/ImageViewer.ico");
     preferred-width: 1280px;
     preferred-height: 768px;
-    background: Theme.backdrop == 0 ? Theme.window-background : transparent;
+    background: Theme.material ? transparent : Theme.window-background;
     default-font-family: "Segoe UI Variable Text";
     default-font-size: 14px;
 
