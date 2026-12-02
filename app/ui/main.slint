@@ -202,15 +202,15 @@ export component MainWindow inherits Window {
             } else if ctrl && !alt && !shift && key == "1" {
                 if img && !AppState.show-adjust { Commands.zoom-full(); }
             } else if alt && !ctrl && !shift && key == "c" {
-                if img { Commands.crop(); }
+                if AppState.transform { Commands.crop(); }
             } else if alt && !ctrl && !shift && key == "h" {
-                if img { Commands.flip-horizontal(); }
+                if AppState.transform { Commands.flip-horizontal(); }
             } else if alt && !ctrl && !shift && key == "v" {
-                if img { Commands.flip-vertical(); }
+                if AppState.transform { Commands.flip-vertical(); }
             } else if alt && !ctrl && !shift && event.text == Key.LeftArrow {
-                if img { Commands.rotate-left(); }
+                if AppState.transform { Commands.rotate-left(); }
             } else if alt && !ctrl && !shift && event.text == Key.RightArrow {
-                if img { Commands.rotate-right(); }
+                if AppState.transform { Commands.rotate-right(); }
             } else if bare && event.text == Key.Delete {
                 if img { Commands.delete(); }
             } else if bare && event.text == Key.Escape {

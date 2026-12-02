@@ -37,6 +37,8 @@ export global Commands {
 // Command availability, set from Rust (ui_state::flags).
 export global AppState {
     in property <bool> image-commands;
+    // Rotate, flip and crop: off for an SVG, which would lose its vector rendering.
+    in property <bool> transform;
     in property <bool> save-direct;
     in property <bool> open: true;
     in property <bool> file-info;
@@ -153,13 +155,13 @@ export component Footer inherits Rectangle {
             viewbox-width: 1024;
             viewbox-height: 1024;
             tooltip: Tr.t("FOOTER_TOOLBAR_TRANSFORM_MENU");
-            enabled: AppState.image-commands;
+            enabled: AppState.transform;
             clicked => {
                 transform-menu.show();
             }
             transform-menu := MenuFlyout {
                 align-right: true;
-                MenuItem { glyph: "\u{E7A8}"; text: Tr.t("FOOTER_TOOLBAR_TRANSFORM_CROP"); shortcut-text: "Alt+C"; enabled: AppState.image-commands; clicked => { Commands.crop(); } }
+                MenuItem { glyph: "\u{E7A8}"; text: Tr.t("FOOTER_TOOLBAR_TRANSFORM_CROP"); shortcut-text: "Alt+C"; enabled: AppState.transform; clicked => { Commands.crop(); } }
                 MenuSeparator { }
                 MenuItem {
                     path-data: "M170.666667 85.333333h128a85.333333 85.333333 0 0 1 85.333333 85.333334v682.666666a85.333333 85.333333 0 0 1-85.333333 85.333334H170.666667a85.333333 85.333333 0 0 1-85.333334-85.333334V170.666667a85.333333 85.333333 0 0 1 85.333334-85.333334m682.666666 554.666667a85.333333 85.333333 0 0 1 85.333334 85.333333v128a85.333333 85.333333 0 0 1-85.333334 85.333334h-384v-298.666667h384M597.333333 170.666667a341.333333 341.333333 0 0 1 341.333334 341.333333l-2.56 42.666667h-86.186667l3.413333-42.666667a256 256 0 0 0-256-256v128l-170.666666-170.666667 170.666666-170.666666v128z";
@@ -168,7 +170,7 @@ export component Footer inherits Rectangle {
                     icon-size: 14px;
                     text: Tr.t("FOOTER_TOOLBAR_TRANSFORM_ROTATE_LEFT");
                     shortcut-text: "Alt+Left";
-                    enabled: AppState.image-commands;
+                    enabled: AppState.transform;
                     clicked => { Commands.rotate-left(); }
                 }
                 MenuItem {
@@ -178,7 +180,7 @@ export component Footer inherits Rectangle {
                     icon-size: 14px;
                     text: Tr.t("FOOTER_TOOLBAR_TRANSFORM_ROTATE_RIGHT");
                     shortcut-text: "Alt+Right";
-                    enabled: AppState.image-commands;
+                    enabled: AppState.transform;
                     clicked => { Commands.rotate-right(); }
                 }
                 MenuSeparator { }
@@ -186,14 +188,14 @@ export component Footer inherits Rectangle {
                     path-data: "M1 7.5v1h2v-1zM5 7.5v1h2v-1zM9 7.5v1h2v-1zM13 7.5v1h2v-1zM3 6h10V1zM6.5 5L12 2.75V5zM3 10l10 5V10z";
                     text: Tr.t("FOOTER_TOOLBAR_TRANSFORM_FLIP_HORZ");
                     shortcut-text: "Alt+H";
-                    enabled: AppState.image-commands;
+                    enabled: AppState.transform;
                     clicked => { Commands.flip-horizontal(); }
                 }
                 MenuItem {
                     path-data: "M7.5 1h1v2h-1zM7.5 5h1v2h-1zM7.5 9h1v2h-1zM7.5 13h1v2h-1zM6 3v10H1zM5 6.5L2.75 12H5zM10 3l5 10h-5z";
                     text: Tr.t("FOOTER_TOOLBAR_TRANSFORM_FLIP_VERT");
                     shortcut-text: "Alt+V";
-                    enabled: AppState.image-commands;
+                    enabled: AppState.transform;
                     clicked => { Commands.flip-vertical(); }
                 }
             }

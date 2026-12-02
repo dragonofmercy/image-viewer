@@ -990,6 +990,7 @@ impl Controller {
         ui.set_cropping(inputs.cropping);
         let flags = ui_state::flags(&inputs);
         app.set_image_commands(flags.image_commands);
+        app.set_transform(flags.transform);
         app.set_save_direct(flags.save_direct);
         app.set_open(flags.open);
         app.set_file_info(flags.file_info);

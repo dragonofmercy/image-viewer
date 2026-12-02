@@ -10,12 +10,15 @@ pub struct Inputs {
     pub has_path: bool,
     pub folder_count: usize,
     pub has_icon_sizes: bool,
+    /// Still drawn from its vector source (an SVG): editing would turn it into a raster.
+    pub vector: bool,
     pub file_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flags {
     pub image_commands: bool,
+    pub transform: bool,
     pub save_direct: bool,
     pub open: bool,
     pub file_info: bool,
@@ -28,6 +31,7 @@ pub fn flags(i: &Inputs) -> Flags {
     let enabled = i.loaded && !i.cropping && !i.saving;
     Flags {
         image_commands: enabled,
+        transform: enabled && !i.vector,
         save_direct: enabled && i.modified,
         open: !i.saving,
         file_info: enabled && i.has_path,
@@ -92,6 +96,7 @@ mod tests {
             flags(&i),
             Flags {
                 image_commands: false,
+                transform: false,
                 save_direct: false,
                 open: true,
                 file_info: false,
@@ -107,6 +112,13 @@ mod tests {
         let f = flags(&file());
         assert!(f.image_commands && f.navigate && f.file_info && !f.save_direct && !f.icon_strip);
         assert_eq!(title_prefix(&file(), "L", "P").as_deref(), Some("a.png"));
+    }
+
+    #[test]
+    fn vector_keeps_image_commands_but_not_transform() {
+        let i = Inputs { vector: true, ..file() };
+        assert!(flags(&i).image_commands && !flags(&i).transform);
+        assert!(flags(&file()).transform);
     }
 
     #[test]
@@ -139,6 +151,7 @@ mod tests {
             flags(&i),
             Flags {
                 image_commands: false,
+                transform: false,
                 save_direct: false,
                 open: true,
                 file_info: false,
@@ -160,6 +173,7 @@ mod tests {
             flags(&i),
             Flags {
                 image_commands: false,
+                transform: false,
                 save_direct: false,
                 open: false,
                 file_info: false,
