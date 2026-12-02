@@ -179,11 +179,11 @@ impl ImageHost {
             let whole = total.trunc();
             h.wheel_rest.set(total - whole);
             if whole != 0.0 {
-                h.update(|v, image, view| viewport::wheel(v, whole as i32, (x, y), image, view));
+                h.update(|v, image, view| viewport::wheel(v, whole as i32, (x, y), image, view, viewport::MAX_ZOOM));
             }
         });
         let h = host.clone();
-        ui.on_view_drag(move |dx, dy| h.unlocked_update(|v, image, view| viewport::pan(v, dx, dy, image, view)));
+        ui.on_view_drag(move |dx, dy| h.unlocked_update(|v, image, view| viewport::pan(v, dx, dy, image, view, viewport::MAX_ZOOM)));
         let h = host.clone();
         ui.on_view_resized(move || h.resized());
         let commands = ui.global::<Commands>();
@@ -194,11 +194,11 @@ impl ImageHost {
             }
         });
         let h = host.clone();
-        commands.on_zoom_full(move || h.unlocked_update(|_, image, view| viewport::centered(1.0, image, view)));
+        commands.on_zoom_full(move || h.unlocked_update(|_, image, view| viewport::centered(1.0, image, view, viewport::MAX_ZOOM)));
         let h = host.clone();
-        commands.on_zoom_in(move || h.unlocked_update(|v, image, view| viewport::step(v, 0.1, image, view)));
+        commands.on_zoom_in(move || h.unlocked_update(|v, image, view| viewport::step(v, 0.1, image, view, viewport::MAX_ZOOM)));
         let h = host.clone();
-        commands.on_zoom_out(move || h.unlocked_update(|v, image, view| viewport::step(v, -0.1, image, view)));
+        commands.on_zoom_out(move || h.unlocked_update(|v, image, view| viewport::step(v, -0.1, image, view, viewport::MAX_ZOOM)));
         host
     }
 
@@ -308,7 +308,7 @@ impl ImageHost {
             self.state.borrow_mut().fit_pending = !has_area((ui.get_view_width(), ui.get_view_height()));
         }
         self.update(|_, image, view| View {
-            zoom: viewport::fit_zoom(image, view),
+            zoom: viewport::fit_zoom(image, view, false),
             offset_x: 0.0,
             offset_y: 0.0,
         });
@@ -325,7 +325,11 @@ impl ImageHost {
         let (fit_now, pending) = resolve_pending(self.state.borrow().fit_pending, (ui.get_view_width(), ui.get_view_height()));
         self.state.borrow_mut().fit_pending = pending;
         // The cropper keeps the image fitted: its selection is in image pixels, so the overlay follows. A fitted image follows the window.
-        if fit_now || self.locked.get() || self.state.borrow().fitted { self.fit() } else { self.update(viewport::clamp) }
+        if fit_now || self.locked.get() || self.state.borrow().fitted {
+            self.fit()
+        } else {
+            self.update(|v, image, view| viewport::clamp(v, image, view, viewport::MAX_ZOOM))
+        }
     }
 
     fn attach(&self, token: u64, index: usize, buffer: Buffer) {
@@ -357,7 +361,7 @@ impl ImageHost {
         }
         let image = s.image;
         let current = s.view.unwrap_or(View { zoom: 1.0, offset_x: 0.0, offset_y: 0.0 });
-        let view = viewport::clamp(next(current, image, view_size), image, view_size);
+        let view = viewport::clamp(next(current, image, view_size), image, view_size, viewport::MAX_ZOOM);
         s.view = Some(view);
         let (x, y, w, h) = viewport::image_rect(view, image, view_size);
         let want = viewport::level_for(view.zoom * scale, s.levels.len());
@@ -374,7 +378,7 @@ impl ImageHost {
         if source.is_some() {
             s.shown = level;
         }
-        let adjust = !viewport::is_fit(&view, image, view_size);
+        let adjust = !viewport::is_fit(&view, image, view_size, false);
         s.fitted = !adjust;
         // The Slint source holds its own clone; `update` copies level 0 back when the zoom asks for it again.
         if drop_full(&present, s.shown) {
