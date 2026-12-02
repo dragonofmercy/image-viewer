@@ -38,16 +38,15 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn new(deliver: impl Fn(u64, u64, Part, Buffer) + Send + 'static) -> Self {
+    /// `deliver` gets None when the render failed, so the host can retry that view.
+    pub fn new(deliver: impl Fn(u64, u64, Part, Option<Buffer>) + Send + 'static) -> Self {
         let (jobs, queue) = mpsc::channel::<Request>();
         let spawned = std::thread::Builder::new().name("overlay".into()).spawn(move || {
             while let Ok(job) = queue.recv() {
                 let job = queue.try_iter().last().unwrap_or(job);
                 // A resvg panic must not kill the worker: the overlay would then never update again.
                 let rendered = panic::catch_unwind(AssertUnwindSafe(|| job.source.render(job.size.0, job.size.1, job.px_per_unit, (job.part.0, job.part.1)))).ok().flatten();
-                if let Some(pixels) = rendered {
-                    deliver(job.token, job.id, job.part, buffer_of(&pixels));
-                }
+                deliver(job.token, job.id, job.part, rendered.map(|pixels| buffer_of(&pixels)));
             }
         });
         if let Err(e) = spawned {
@@ -94,6 +93,7 @@ mod tests {
         let source = picture.vector().expect("vector").clone();
         let (tx, rx) = mpsc::channel();
         let worker = Worker::new(move |token, id, part, buffer| {
+            let buffer = buffer.expect("rendered");
             let _ = tx.send((token, id, part, buffer.width(), buffer.height()));
         });
         for id in 1..=3 {

@@ -443,6 +443,12 @@ impl ImageHost {
         if self.requested.get() == Some(key) {
             return;
         }
+        if self.overlay.get().is_some_and(|o| o.1 == key) {
+            // Back on the view the overlay was made for: drop the render in flight for another view instead of rendering again.
+            self.latest_id.set(self.latest_id.get() + 1);
+            self.requested.set(Some(key));
+            return;
+        }
         let Some((part, size, px_per_unit)) = overlay::plan(key.0, image, key.1, key.2) else { return };
         let id = self.latest_id.get() + 1;
         self.latest_id.set(id);
@@ -451,11 +457,16 @@ impl ImageHost {
         self.overlay_worker.request(Request { token, id, source, part, size, px_per_unit });
     }
 
-    fn overlay_arrived(&self, token: u64, id: u64, part: Part, buffer: Buffer) {
+    fn overlay_arrived(&self, token: u64, id: u64, part: Part, buffer: Option<Buffer>) {
         let Some(made_for) = self.requested.get() else { return };
         if !overlay::accept(self.token.load(Ordering::SeqCst), self.latest_id.get(), token, id) {
             return;
         }
+        let Some(buffer) = buffer else {
+            // Failed render: the next timer tick for this view tries again.
+            self.requested.set(None);
+            return;
+        };
         let Some(ui) = self.ui.upgrade() else { return };
         let Some((image, key)) = self.overlay_key(&ui) else { return };
         self.overlay.set(Some((part, made_for)));
