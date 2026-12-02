@@ -24,6 +24,7 @@ use windows::Win32::Storage::Xps::Printing::IPrintDocumentPackageTarget;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::WinRT::Printing::{IPrintDocumentPageSource, IPrintDocumentPageSource_Impl, IPrintManagerInterop, IPrintPreviewPageCollection, IPrintPreviewPageCollection_Impl};
 use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::core::{Error, HSTRING, IInspectable, IUnknownImpl, Interface, Ref, Result, implement};
 
 use super::print::{PAGE_MARGIN_DIP, bgra_reduced, composite_on_white, layout_dip};
@@ -60,6 +61,11 @@ pub fn start(hwnd: HWND, pixels: RgbaImage, job_name: &str, done: impl FnOnce(Ou
 
 /// The print manager event and the async call that shows the UI, on the UI thread.
 fn show(hwnd: HWND, pixels: RgbaImage, title: HSTRING, done: &Done) -> Result<()> {
+    // SAFETY: plain query on the app's live window.
+    let dpi = match unsafe { GetDpiForWindow(hwnd) } {
+        0 => 96.0,
+        dpi => dpi as f32,
+    };
     let interop = windows::core::factory::<PrintManager, IPrintManagerInterop>()?;
     // SAFETY: `hwnd` is the app's live top-level window, on this thread.
     let manager: PrintManager = unsafe { interop.GetForWindow(hwnd) }?;
@@ -73,7 +79,7 @@ fn show(hwnd: HWND, pixels: RgbaImage, title: HSTRING, done: &Done) -> Result<()
         if let (Some(token), Ok(manager)) = (REQUESTED.take(), sender.ok()) {
             let _ = manager.RemovePrintTaskRequested(token);
         }
-        let created = create_task(args.ok()?, &title, &pixels, &task_done);
+        let created = create_task(args.ok()?, &title, &pixels, dpi, &task_done);
         if let Err(e) = &created {
             finish(&task_done, Outcome::Failed(format!("cannot create the print task: {}", e.message())));
         }
@@ -94,11 +100,20 @@ fn show(hwnd: HWND, pixels: RgbaImage, title: HSTRING, done: &Done) -> Result<()
     };
     let ui_done = done.clone();
     // True once the UI is up: the task's Completed event then reports the end. False or an error: no task will.
-    shown.when(move |result| match result {
+    let watched = shown.when(move |result| match result {
         Ok(true) => {}
-        Ok(false) => finish(&ui_done, Outcome::Failed("the print UI could not be shown".into())),
+        // Not shown for a benign reason (already open, refused): no error dialog, as for a cancel.
+        Ok(false) => {
+            eprintln!("the print UI was not shown");
+            finish(&ui_done, Outcome::Cancelled);
+        }
         Err(e) => finish(&ui_done, Outcome::Failed(format!("the print UI failed: {}", e.message()))),
-    })
+    });
+    // The UI is on its way: a fallback dialog now would open on top of it.
+    if let Err(e) = watched {
+        eprintln!("cannot watch the print UI: {}", e.message());
+    }
+    Ok(())
 }
 
 fn same_type<T>(_: fn() -> Result<T>, value: Result<T>) -> Result<T> {
@@ -106,11 +121,12 @@ fn same_type<T>(_: fn() -> Result<T>, value: Result<T>) -> Result<T> {
 }
 
 /// The print task, its source and its completion.
-fn create_task(args: &PrintTaskRequestedEventArgs, title: &HSTRING, pixels: &Arc<Mutex<Pixels>>, done: &Done) -> Result<()> {
+fn create_task(args: &PrintTaskRequestedEventArgs, title: &HSTRING, pixels: &Arc<Mutex<Pixels>>, dpi: f32, done: &Done) -> Result<()> {
     let pixels = pixels.clone();
     let source_requested = PrintTaskSourceRequestedHandler::new(move |args| {
         let source: IPrintDocumentSource = Source {
             pixels: pixels.clone(),
+            dpi,
             state: Mutex::new(State::default()),
         }
         .into();
@@ -210,6 +226,8 @@ impl State {
 #[implement(IPrintDocumentPageSource, IPrintPreviewPageCollection, IPrintDocumentSource)]
 struct Source {
     pixels: Arc<Mutex<Pixels>>,
+    /// Display DPI of the owner window, for crisp preview surfaces.
+    dpi: f32,
     state: Mutex<State>,
 }
 
@@ -257,14 +275,15 @@ impl IPrintPreviewPageCollection_Impl for Source_Impl {
         let ctx = state.ctx()?;
         // SAFETY: the context and the target bitmap are used under the state lock, by this thread only.
         unsafe {
-            let (size, dpi) = preview_target((page.PageSize.Width, page.PageSize.Height), (width, height), ctx.GetMaximumBitmapSize());
-            let target = ctx.CreateBitmap(D2D_SIZE_U { width: size.0, height: size.1 }, None, 0, &bitmap_props(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, dpi))?;
+            let page_dip = (page.PageSize.Width, page.PageSize.Height);
+            let Some((size, dpi)) = preview_target(page_dip, (width, height), self.dpi, ctx.GetMaximumBitmapSize()) else { return Ok(()) };
+            let target = ctx.CreateBitmap(D2D_SIZE_U { width: size.0, height: size.1 }, None, 0, &bitmap_props(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, (self.dpi, self.dpi)))?;
             ctx.SetTarget(&target);
             ctx.SetDpi(dpi.0, dpi.1);
             let drawn = draw_page(&ctx, &mut lock(&self.pixels), &page, dpi);
             ctx.SetTarget(None::<&ID2D1Image>);
             drawn?;
-            preview.DrawPage(1, &target.GetSurface()?, dpi.0, dpi.1)
+            preview.DrawPage(1, &target.GetSurface()?, self.dpi, self.dpi)
         }
     }
 }
@@ -329,12 +348,17 @@ unsafe fn draw_page(ctx: &ID2D1DeviceContext, pixels: &mut Pixels, page: &PrintP
     }
 }
 
-/// Pixel size of a preview surface for the size the print UI asks, capped by the device, and the DPI mapping the page (DIPs) onto it.
-fn preview_target(page: (f32, f32), asked: (f32, f32), max: u32) -> ((u32, u32), (f32, f32)) {
-    let px = |v: f32| (v.ceil() as u32).clamp(1, max.max(1));
+/// Preview surface for a preview page of `asked` DIPs shown at the display `dpi` (Microsoft's D2D print preview sample): its pixel
+/// size, capped by the device, and the context DPI that scales the page (DIPs) onto it. None when the print UI asks nonsense.
+fn preview_target(page: (f32, f32), asked: (f32, f32), dpi: f32, max: u32) -> Option<((u32, u32), (f32, f32))> {
+    let valid = |v: f32| v.is_finite() && v > 0.0;
+    if !(valid(page.0) && valid(page.1) && valid(asked.0) && valid(asked.1) && valid(dpi)) {
+        return None;
+    }
+    let px = |dip: f32| ((dip * dpi / 96.0).ceil().min(max.max(1) as f32) as u32).max(1);
     let size = (px(asked.0), px(asked.1));
-    let dpi = |px: u32, dip: f32| 96.0 * px as f32 / dip.max(1.0);
-    (size, (dpi(size.0, page.0), dpi(size.1, page.1)))
+    // Context DPI from the final pixel size, so the page fills the surface even when the cap applied.
+    Some((size, (96.0 * size.0 as f32 / page.0, 96.0 * size.1 as f32 / page.1)))
 }
 
 /// Pixels to upload for an image drawn on `rect` (DIPs) at `dpi`: no more than the image has nor than the target places, within `max`.
@@ -355,12 +379,18 @@ mod tests {
 
     #[test]
     fn preview_surface_maps_the_page() {
-        // A4 portrait (793.7 x 1122.5 DIPs) asked at 400 x 565.7: 400 x 566 pixels, about 48.4 DPI.
-        let ((w, h), (dx, dy)) = preview_target((793.7, 1122.5), (400.0, 565.7), 16384);
-        assert_eq!((w, h), (400, 566));
-        assert!((dx - 96.0 * 400.0 / 793.7).abs() < 0.001 && (dy - 96.0 * 566.0 / 1122.5).abs() < 0.001);
-        // Never larger than the device allows, never empty.
-        assert_eq!(preview_target((793.7, 1122.5), (40000.0, 0.0), 16384).0, (16384, 1));
+        // A4 portrait (793.7 x 1122.5 DIPs) shown as a 400 x 565.7 DIP preview at 144 DPI: 600 x 849 pixels.
+        let ((w, h), (dx, dy)) = preview_target((793.7, 1122.5), (400.0, 565.7), 144.0, 16384).unwrap();
+        assert_eq!((w, h), (600, 849));
+        // The context DPI maps the whole page onto the surface: 793.7 DIPs * dx / 96 = 600 px.
+        assert!((793.7 * dx / 96.0 - 600.0).abs() < 0.01 && (1122.5 * dy / 96.0 - 849.0).abs() < 0.01);
+        // Never larger than the device allows.
+        assert_eq!(preview_target((793.7, 1122.5), (40000.0, 1.0), 96.0, 16384).unwrap().0, (16384, 1));
+        // NaN, zero, negative or infinite sizes are refused.
+        for bad in [f32::NAN, 0.0, -5.0, f32::INFINITY] {
+            assert!(preview_target((793.7, 1122.5), (bad, 400.0), 96.0, 16384).is_none());
+            assert!(preview_target((bad, 1122.5), (400.0, 400.0), 96.0, 16384).is_none());
+        }
     }
 
     #[test]

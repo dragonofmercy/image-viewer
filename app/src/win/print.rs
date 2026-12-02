@@ -181,6 +181,16 @@ mod tests {
     }
 
     #[test]
+    fn composite_is_opaque_and_idempotent() {
+        let mut img = RgbaImage::from_fn(2, 1, |x, _| if x == 0 { Rgba([0, 0, 0, 128]) } else { Rgba([10, 20, 30, 0]) });
+        composite_on_white(&mut img);
+        let once = img.clone();
+        composite_on_white(&mut img);
+        assert_eq!(img, once);
+        assert_eq!(once.as_raw().as_slice(), &[127, 127, 127, 255, 255, 255, 255, 255]);
+    }
+
+    #[test]
     fn reduction_does_not_darken_transparent_edges() {
         let img = RgbaImage::from_fn(2, 1, |x, _| if x == 0 { Rgba([255, 0, 0, 255]) } else { Rgba([0, 0, 0, 0]) });
         let out = flatten_on_white(img, (1, 1));

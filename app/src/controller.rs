@@ -79,6 +79,8 @@ pub struct Controller {
     close_pending: Cell<bool>,
     /// A Save As dialog or the shell's recycle UI is up (`SavingProcess` in 1.x): a second save or delete queued meanwhile is dropped.
     modal: Cell<bool>,
+    /// The modern print UI was started and has not reported back: a failure to start another one then means it is still up.
+    printing: Cell<bool>,
     strings: Rc<RefCell<Strings>>,
     /// Frame timer of the playing animation. Held here so the controller dropping (or `stop_animation`) ends it.
     anim: slint::Timer,
@@ -101,6 +103,7 @@ impl Controller {
             saver: Saver::new(),
             close_pending: Cell::new(false),
             modal: Cell::new(false),
+            printing: Cell::new(false),
             strings,
             anim: slint::Timer::default(),
             trace: std::env::var_os("IMAGEVIEWER_TRACE").is_some(),
@@ -764,7 +767,8 @@ impl Controller {
     }
 
     /// `Context.Print`: the modern print UI with its preview, the shown frame fitted on the page. The picture is copied out so no borrow
-    /// spans the dialog. `modal` stays set until the print UI closes. When the modern UI cannot start, the classic dialog prints instead.
+    /// spans the dialog. The modern UI is modeless and prints a copy, so other commands stay available while it is open (and a print UI that
+    /// never reports back cannot lock the app). When it cannot start, the classic dialog prints instead, unless one is probably still up.
     fn print(&self) {
         if self.dialog_open() || self.modal.get() {
             return;
@@ -780,7 +784,6 @@ impl Controller {
             Some((picture.current().clone(), name))
         };
         let Some((pixels, name)) = job() else { return };
-        self.modal.set(true);
         let started = print_preview::start(hwnd, pixels, &name, |outcome| {
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(c) = current() {
@@ -788,18 +791,24 @@ impl Controller {
                 }
             });
         });
-        let Err(e) = started else { return };
+        let Err(e) = started else {
+            self.printing.set(true);
+            return;
+        };
+        if self.printing.get() {
+            eprintln!("cannot show the print preview, one is probably still open: {e}");
+            return;
+        }
         eprintln!("cannot show the print preview, using the classic print dialog: {e}");
-        self.modal.set(false);
         let Some((pixels, name)) = job() else { return };
         if let Some(Err(e)) = self.exclusive(move || print::print(hwnd, pixels, &name)) {
             self.printed(Outcome::Failed(e));
         }
     }
 
-    /// The print UI closed: commands are taken again; a failure shows the error dialog, a cancel nothing.
+    /// The print UI closed: a failure shows the error dialog, a cancel nothing.
     fn printed(&self, outcome: Outcome) {
-        self.modal.set(false);
+        self.printing.set(false);
         if let Outcome::Failed(e) = outcome {
             eprintln!("cannot print the image: {e}");
             self.show_error("SYSTEM_PRINTING_ERROR");
