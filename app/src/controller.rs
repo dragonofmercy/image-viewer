@@ -21,7 +21,7 @@ use crate::document::{CropSession, Document, Loader, PictureCache, Route, Saver,
 use crate::file_info;
 use crate::image_host::{ImageHost, buffer_of};
 use crate::win::print_preview::{self, Outcome};
-use crate::win::{clipboard, dialogs, locale, print, shell};
+use crate::win::{clipboard, dialogs, locale, photo_print, print, shell};
 use crate::{AppState, Commands, IconSizeItem, MainWindow, frame, ui_state, window_title};
 use windows::Win32::Foundation::HWND;
 
@@ -766,13 +766,10 @@ impl Controller {
         }
     }
 
-    /// `Context.Print`: the modern print UI with its preview, the shown frame fitted on the page. The picture is copied out so no borrow
+    /// Fallback of `print`: the modern print UI with its preview, the shown frame fitted on the page. The picture is copied out so no borrow
     /// spans the dialog. The modern UI is modeless and prints a copy, so other commands stay available while it is open (and a print UI that
     /// never reports back cannot lock the app). When it cannot start, the classic dialog prints instead, unless one is probably still up.
-    fn print(&self) {
-        if self.dialog_open() || self.modal.get() {
-            return;
-        }
+    fn print_preview(&self) {
         let Some(hwnd) = self.hwnd() else { return };
         let job = || {
             let doc = self.doc.borrow();
@@ -804,6 +801,32 @@ impl Controller {
         if let Some(Err(e)) = self.exclusive(move || print::print(hwnd, pixels, &name)) {
             self.printed(Outcome::Failed(e));
         }
+    }
+
+    /// `Context.Print` in its Explorer form: the Windows photo printing wizard (layouts, copies, preview). It prints files, so a modified,
+    /// pasted or exotic-format picture goes through a temporary PNG. When the wizard cannot start, the print preview path takes over.
+    fn print(&self) {
+        if self.dialog_open() || self.modal.get() {
+            return;
+        }
+        if let Err(e) = self.print_file().and_then(|file| photo_print::show(&file).map_err(|e| e.to_string())) {
+            eprintln!("cannot open the photo printing wizard, using the print preview: {e}");
+            self.print_preview();
+        }
+    }
+
+    /// The file the wizard prints: the picture's own file when it is unchanged and in a format the wizard reads, else a PNG copy of the shown frame.
+    fn print_file(&self) -> Result<PathBuf, String> {
+        let doc = self.doc.borrow();
+        let picture = doc.picture.as_ref().ok_or("nothing to print")?;
+        if let Some(path) = doc.path.as_deref().filter(|p| !picture.modified() && photo_print::prints_as_is(p) && exists(p)) {
+            return Ok(path.to_path_buf());
+        }
+        let name = match doc.path.as_deref().and_then(Path::file_name) {
+            Some(n) => n.to_string_lossy().into_owned(),
+            None => self.strings.borrow().get("SYSTEM_PASTED_CONTENT"),
+        };
+        photo_print::write_temp(picture.current(), &name)
     }
 
     /// The print UI closed: a failure shows the error dialog, a cancel nothing.

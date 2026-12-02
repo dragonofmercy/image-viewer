@@ -20,6 +20,7 @@ mod win {
     pub mod clipboard;
     pub mod dialogs;
     pub mod locale;
+    pub mod photo_print;
     pub mod print;
     pub mod print_preview;
     pub mod shell;
@@ -210,6 +211,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let result = ui.run();
     // The job is produced after the print UI closed: closing the viewer right after Print must not cut it.
     win::print_preview::wait_for_jobs(std::time::Duration::from_secs(60));
+    // The wizard is modeless and runs in this process: closing the viewer must not close it.
+    win::photo_print::wait_for_wizard();
     win::toast::clear();
     result
 }
