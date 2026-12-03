@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Icon } from "icon.slint";
+import { ToolTip, TipState } from "tooltip.slint";
 
 // A MenuFlyout can be declared inside; open it from `clicked`. See menu-flyout.slint.
 export component AppBarButton inherits Rectangle {
@@ -11,7 +12,7 @@ export component AppBarButton inherits Rectangle {
     // When set, shown to the right of the icon and the width fits the content.
     in property <string> label;
     in property <bool> enabled: true;
-    // Accessible name of an icon-only button (no tooltip is shown).
+    // Accessible name and tooltip of an icon-only button (a labelled one shows no tooltip).
     in property <string> tooltip;
     callback clicked;
 
@@ -60,8 +61,15 @@ export component AppBarButton inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: MouseCursor.pointer;
         clicked => {
+            // The tooltip would stay over the flyout or the dialog the button opens.
+            TipState.shown = false;
             root.clicked();
         }
+    }
+
+    ToolTip {
+        hover: touch.has-hover;
+        text: root.label == "" ? root.tooltip : "";
     }
 
 
