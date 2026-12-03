@@ -1,3 +1,4 @@
+import { IconButton } from "widgets/icon-button.slint";
 import { DialogTitle } from "widgets/dialog-title.slint";
 import { Theme } from "theme.slint";
 import { Tr } from "tr.slint";
@@ -21,7 +22,7 @@ export component InfoPane inherits Rectangle {
     callback folder-clicked;
 
     width: 320px;
-    background: Theme.combo-dropdown-background;
+    background: Theme.flyout-background;
 
     // Swallows pointer and wheel events so they never reach the image view underneath.
     TouchArea {
@@ -48,10 +49,8 @@ export component InfoPane inherits Rectangle {
             }
             Rectangle {
                 width: 44px;
-                HyperlinkButton {
+                IconButton {
                     glyph: "\u{E711}";
-                    foreground: Theme.text-primary;
-                    accessible-role: button;
                     clicked => {
                         root.close();
                     }

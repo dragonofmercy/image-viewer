@@ -1,39 +1,16 @@
 import { Theme } from "../theme.slint";
-import { Icon } from "icon.slint";
 
-// Content is `text`, or `glyph` (font icon) when set. A text link is underlined on hover, a glyph button gets the subtle fill.
+// Text link, underlined on hover. No padding: it sits flush with its text, as tall as it, so the underline spans the text only.
 export component HyperlinkButton inherits Rectangle {
     in property <string> text;
-    in property <string> glyph;
     in property <color> foreground: Theme.accent;
     in property <bool> enabled: true;
     in property <length> font-size: 14px;
     out property <bool> has-hover: touch.has-hover;
     callback clicked;
 
-    property <bool> icon: root.glyph != "";
-
-    // A text link is as tall as its text, as a web link.
-    min-height: root.icon ? 32px : 0px;
-    border-radius: Theme.control-radius;
-    background: root.icon ? Theme.subtle-fill(root.enabled, touch.pressed, touch.has-hover) : transparent;
-
-    // A text link has no padding: it sits flush with its text, so the underline spans the text only.
     HorizontalLayout {
-        alignment: center;
-        if root.icon: VerticalLayout {
-            padding-left: 11px;
-            padding-right: 11px;
-            padding-top: 5px;
-            padding-bottom: 5px;
-            alignment: center;
-            Icon {
-                glyph: root.glyph;
-                size: 16px;
-                tint: root.enabled ? root.foreground : Theme.text-disabled;
-            }
-        }
-        if !root.icon: Text {
+        Text {
             text: root.text;
             font-size: root.font-size;
             vertical-alignment: center;

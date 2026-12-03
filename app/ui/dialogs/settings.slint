@@ -1,10 +1,10 @@
+import { IconButton } from "../widgets/icon-button.slint";
 import { DialogTitle } from "../widgets/dialog-title.slint";
 import { Theme } from "../theme.slint";
 import { Tr } from "../tr.slint";
 import { ComboBox } from "../widgets/combo-box.slint";
 import { Slider } from "../widgets/slider.slint";
 import { ToggleSwitch } from "../widgets/toggle-switch.slint";
-import { HyperlinkButton } from "../widgets/hyperlink-button.slint";
 import { SettingsCard, SettingsGroup } from "../widgets/settings-card.slint";
 import { ContentDialog } from "content-dialog.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -39,10 +39,8 @@ export component SettingsDialog inherits ContentDialog {
                 text: Tr.t("FOOTER_TOOLBAR_MENU_OPTIONS");
                 horizontal-stretch: 1;
             }
-            HyperlinkButton {
-                width: 44px;
+            IconButton {
                 glyph: "\u{E711}";
-                foreground: Theme.text-primary;
                 clicked => {
                     root.close();
                 }

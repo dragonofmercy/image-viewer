@@ -1,0 +1,27 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "icon.slint";
+
+// Borderless 44px glyph button with the subtle fill: the close and back buttons of the dialog and pane headings.
+export component IconButton inherits Rectangle {
+    in property <string> glyph;
+    callback clicked;
+
+    width: 44px;
+    min-height: 32px;
+    border-radius: Theme.control-radius;
+    background: Theme.subtle-fill(true, touch.pressed, touch.has-hover);
+    accessible-role: button;
+
+    Icon {
+        glyph: root.glyph;
+        size: 16px;
+        tint: Theme.text-primary;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}

@@ -1,3 +1,4 @@
+import { IconButton } from "../widgets/icon-button.slint";
 import { DialogTitle } from "../widgets/dialog-title.slint";
 import { Theme } from "../theme.slint";
 import { Tr } from "../tr.slint";
@@ -9,10 +10,11 @@ import { SettingsCard } from "../widgets/settings-card.slint";
 import { ContentDialog } from "content-dialog.slint";
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 
-// Texts and update state of the About dialog, filled and handled by options.rs and main.rs (`open-url(true)` is the releases page).
+// Texts and update state of the About dialog, filled and handled by options.rs and main.rs.
 // update-state: 0 idle, 1 checking, 2 up to date, 3 available, 4 downloading, 5 failed, 6 ready (downloaded, waits for Install).
 // `error` is empty for a network failure; `installable`: a downloaded package waits, so a failure still offers Install.
 export global AboutState {
+    in property <string> repository-url;
     in property <string> version;
     in property <string> last-check;
     in property <int> update-state;
@@ -20,8 +22,7 @@ export global AboutState {
     in property <string> error;
     in property <bool> failed-download;
     in property <bool> installable;
-    callback open-url(bool);
-    callback open-link(string);
+    callback open-url(string);
     callback check();
     callback download();
     callback install();
@@ -87,14 +88,14 @@ export component AboutDialog inherits ContentDialog {
                         font-size: 13px;
                         text: Tr.t("ABOUT_LINK_GITHUB_REPOSITORY");
                         clicked => {
-                            AboutState.open-url(false);
+                            AboutState.open-url(AboutState.repository-url);
                         }
                     }
                     HyperlinkButton {
                         font-size: 13px;
                         text: Tr.t("ABOUT_LINK_LATEST_RELEASE");
                         clicked => {
-                            AboutState.open-url(true);
+                            AboutState.open-url(AboutState.repository-url + "/releases");
                         }
                     }
                     HyperlinkButton {
@@ -109,10 +110,8 @@ export component AboutDialog inherits ContentDialog {
             VerticalLayout {
                 alignment: start;
                 padding-top: 5px;
-                HyperlinkButton {
-                    width: 44px;
+                IconButton {
                     glyph: "\u{E711}";
-                    foreground: Theme.text-primary;
                     clicked => {
                         root.close();
                     }
@@ -185,10 +184,8 @@ export component AboutDialog inherits ContentDialog {
             padding: 24px;
             padding-bottom: 16px;
             spacing: 8px;
-            HyperlinkButton {
-                width: 44px;
+            IconButton {
                 glyph: "\u{E72B}";
-                foreground: Theme.text-primary;
                 clicked => {
                     root.credits = false;
                 }
@@ -197,10 +194,8 @@ export component AboutDialog inherits ContentDialog {
                 text: Tr.t("ABOUT_LINK_THIRD_PARTY_LICENSES");
                 horizontal-stretch: 1;
             }
-            HyperlinkButton {
-                width: 44px;
+            IconButton {
                 glyph: "\u{E711}";
-                foreground: Theme.text-primary;
                 clicked => {
                     root.close();
                 }
@@ -244,7 +239,7 @@ export component AboutDialog inherits ContentDialog {
                                 HyperlinkButton {
                                     text: lib.name;
                                     clicked => {
-                                        AboutState.open-link(lib.url);
+                                        AboutState.open-url(lib.url);
                                     }
                                 }
                             }
