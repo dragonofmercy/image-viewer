@@ -1,19 +1,18 @@
 import { Theme } from "../theme.slint";
 import { Icon } from "icon.slint";
 
-// Content is `text`, or `glyph` (font icon) when set.
+// Content is `text`, or `glyph` (font icon) when set. A text link is underlined on hover, a glyph button gets the subtle fill.
 export component HyperlinkButton inherits Rectangle {
     in property <string> text;
     in property <string> glyph;
     in property <color> foreground: Theme.accent;
     in property <bool> enabled: true;
-    in property <int> font-weight: 400;
     in property <length> font-size: 14px;
     callback clicked;
 
     min-height: 32px;
     border-radius: Theme.control-radius;
-    background: Theme.subtle-fill(root.enabled, touch.pressed, touch.has-hover);
+    background: root.glyph != "" ? Theme.subtle-fill(root.enabled, touch.pressed, touch.has-hover) : transparent;
 
     HorizontalLayout {
         padding-left: 11px;
@@ -31,10 +30,16 @@ export component HyperlinkButton inherits Rectangle {
         }
         if root.glyph == "": Text {
             text: root.text;
-            font-weight: root.font-weight;
             font-size: root.font-size;
             vertical-alignment: center;
             color: root.enabled ? root.foreground : Theme.text-disabled;
+            // Text has no underline: a 1px line 4px under the usual underline spot (Segoe UI baseline + 0.1em, the line box top at 0).
+            Rectangle {
+                y: (parent.height - parent.preferred-height) / 2 + parent.font-size * 1.17 + 4px;
+                height: 1px;
+                visible: touch.has-hover;
+                background: parent.color;
+            }
         }
     }
 

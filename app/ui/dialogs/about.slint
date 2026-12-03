@@ -84,7 +84,6 @@ export component AboutDialog inherits ContentDialog {
                     spacing: 20px;
                     alignment: start;
                     HyperlinkButton {
-                        font-weight: 700;
                         font-size: 13px;
                         text: Tr.t("ABOUT_LINK_GITHUB_REPOSITORY");
                         clicked => {
@@ -92,7 +91,6 @@ export component AboutDialog inherits ContentDialog {
                         }
                     }
                     HyperlinkButton {
-                        font-weight: 700;
                         font-size: 13px;
                         text: Tr.t("ABOUT_LINK_LATEST_RELEASE");
                         clicked => {
@@ -100,7 +98,6 @@ export component AboutDialog inherits ContentDialog {
                         }
                     }
                     HyperlinkButton {
-                        font-weight: 700;
                         font-size: 13px;
                         text: Tr.t("ABOUT_LINK_THIRD_PARTY_LICENSES");
                         clicked => {
@@ -161,13 +158,12 @@ export component AboutDialog inherits ContentDialog {
                 title: AboutState.update-state == 2 ? Tr.t("ABOUT_UPDATE_INFO_UPDATE_LATEST")
                     : AboutState.update-state == 5 ? (AboutState.error != "" ? AboutState.error : Tr.t("ABOUT_UPDATE_INFO_ERROR_NO_INTERNET"))
                     : Tr.t("ABOUT_UPDATE_INFO_UPDATE_AVAILABLE");
-                // 1.x: bold HyperlinkButton, Margin="0,0,-10,0".
+                // 1.x: Margin="0,0,-10,0" (and bold, dropped in 2.x).
                 if AboutState.update-state == 3 || AboutState.update-state == 4 || AboutState.update-state == 6 || (AboutState.update-state == 5 && (AboutState.failed-download || AboutState.installable)): HorizontalLayout {
                     // Retry wins over Install after a failed apply: the retried download ends ready at once.
                     property <bool> install: AboutState.update-state == 6 || (AboutState.update-state == 5 && !AboutState.failed-download);
                     padding-right: -10px;
                     HyperlinkButton {
-                        font-weight: 700;
                         text: install ? Tr.t("ABOUT_BTN_INSTALL_UPDATE")
                             : AboutState.update-state == 4 ? Tr.t("ABOUT_BTN_DOWNLOAD_UPDATE_DOWNLOADING") + " " + AboutState.progress + "%"
                             : AboutState.update-state == 5 ? Tr.t("ABOUT_BTN_DOWNLOAD_UPDATE_RETRY")
