@@ -47,8 +47,10 @@ export component AppBarButton inherits Rectangle {
                 tint: root.enabled ? Theme.text-primary : Theme.text-disabled;
             }
         }
+        // 1px higher than centred (2px of bottom padding): the label looked low beside the icon, as in the menu items.
         if root.label != "": VerticalLayout {
             alignment: center;
+            padding-bottom: 2px;
             Text {
                 text: root.label;
                 font-size: 12px;
