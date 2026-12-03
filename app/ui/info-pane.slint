@@ -121,22 +121,19 @@ export component InfoPane inherits Rectangle {
                 padding-left: 12px;
                 spacing: 8px;
                 Text { text: Tr.t("FILE_INFORMATION_FOLDER_PATH"); max-width: 248px; color: Theme.text-primary; }
-                // Only as wide as the text, so the click area ends where the link does.
-                Text {
-                    width: min(self.preferred-width, 248px);
-                    text: root.info.folder;
-                    font-size: 12px;
-                    // Breaks at word boundaries, or anywhere in a path with none (char-wrap is not supported by Skia).
-                    wrap: word-wrap;
-                    color: Theme.accent;
-                    TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
+                // Only as wide as the text, so the click area ends where the link does; a long path is elided, whole in the tooltip.
+                HorizontalLayout {
+                    alignment: start;
+                    HyperlinkButton {
+                        width: min(self.preferred-width, 248px);
+                        text: root.info.folder;
+                        font-size: 12px;
                         clicked => {
                             root.folder-clicked();
                         }
-                    }
-                    ToolTip {
-                        text: Tr.t("FILE_INFORMATION_FOLDER_PATH_TIP");
+                        ToolTip {
+                            text: root.info.folder + "\n" + Tr.t("FILE_INFORMATION_FOLDER_PATH_TIP");
+                        }
                     }
                 }
             }

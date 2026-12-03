@@ -33,6 +33,7 @@ export component HyperlinkButton inherits Rectangle {
             text: root.text;
             font-size: root.font-size;
             vertical-alignment: center;
+            overflow: elide;
             color: root.enabled ? root.foreground : Theme.text-disabled;
             // Text has no underline: a 1px line 4px under the usual underline spot (Segoe UI baseline + 0.1em, the line box top at 0).
             Rectangle {
