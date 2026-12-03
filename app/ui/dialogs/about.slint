@@ -192,10 +192,10 @@ export component AboutDialog inherits ContentDialog {
                     root.credits = false;
                 }
             }
-            // 3px higher than centred, without changing the row height: the title looked low beside the buttons.
+            // 2px higher than centred, without changing the row height: the title looked low beside the buttons.
             VerticalLayout {
-                padding-top: -3px;
-                padding-bottom: 3px;
+                padding-top: -2px;
+                padding-bottom: 2px;
                 horizontal-stretch: 1;
                 Text {
                     text: Tr.t("ABOUT_LINK_THIRD_PARTY_LICENSES");
