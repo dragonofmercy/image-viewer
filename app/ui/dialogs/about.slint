@@ -6,6 +6,7 @@ import { InfoBar } from "../widgets/info-bar.slint";
 import { ProgressRing } from "../widgets/progress-ring.slint";
 import { SettingsCard } from "../widgets/settings-card.slint";
 import { ContentDialog } from "content-dialog.slint";
+import { AboutSlint, ScrollView } from "std-widgets.slint";
 
 // Texts and update state of the About dialog, filled and handled by options.rs and main.rs (`open-url(true)` is the releases page).
 // update-state: 0 idle, 1 checking, 2 up to date, 3 available, 4 downloading, 5 failed, 6 ready (downloaded, waits for Install).
@@ -19,6 +20,7 @@ export global AboutState {
     in property <bool> failed-download;
     in property <bool> installable;
     callback open-url(bool);
+    callback open-link(string);
     callback check();
     callback download();
     callback install();
@@ -27,12 +29,29 @@ export global AboutState {
 }
 
 export component AboutDialog inherits ContentDialog {
+    // Shows the third-party licenses in place of the About content.
+    property <bool> credits;
+    // Hand-kept: the Cargo crates the app ships and the libraries compiled into the DLLs of native\.
+    property <[{name: string, license: string, url: string}]> libraries: [
+        { name: "Slint", license: "Slint Royalty-free 2.0", url: "https://slint.dev" },
+        { name: "image", license: "MIT / Apache-2.0", url: "https://github.com/image-rs/image" },
+        { name: "jxl-oxide", license: "MIT / Apache-2.0", url: "https://github.com/tirr-c/jxl-oxide" },
+        { name: "resvg", license: "MIT / Apache-2.0", url: "https://github.com/linebender/resvg" },
+        { name: "Velopack", license: "MIT", url: "https://github.com/velopack/velopack" },
+        { name: "libheif", license: "LGPL-3.0", url: "https://github.com/strukturag/libheif" },
+        { name: "libde265", license: "LGPL-3.0", url: "https://github.com/strukturag/libde265" },
+        { name: "dav1d", license: "BSD-2-Clause", url: "https://code.videolan.org/videolan/dav1d" },
+        { name: "aom", license: "BSD-2-Clause", url: "https://aomedia.googlesource.com/aom/" },
+        { name: "libjxl", license: "BSD-3-Clause", url: "https://github.com/libjxl/libjxl" },
+        { name: "Brotli", license: "MIT", url: "https://github.com/google/brotli" },
+    ];
     changed open => {
         if !self.open {
+            root.credits = false;
             AboutState.closed();
         }
     }
-    VerticalLayout {
+    if !root.credits: VerticalLayout {
         padding: 24px;
         // ContentDialogHeadingMargin 0,0,0,16
         HorizontalLayout {
@@ -78,6 +97,14 @@ export component AboutDialog inherits ContentDialog {
                         text: Tr.t("ABOUT_LINK_LATEST_RELEASE");
                         clicked => {
                             AboutState.open-url(true);
+                        }
+                    }
+                    HyperlinkButton {
+                        font-weight: 700;
+                        font-size: 13px;
+                        text: Tr.t("ABOUT_LINK_THIRD_PARTY_LICENSES");
+                        clicked => {
+                            root.credits = true;
                         }
                     }
                 }
@@ -153,6 +180,67 @@ export component AboutDialog inherits ContentDialog {
                                 AboutState.download();
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    if root.credits: VerticalLayout {
+        // ContentDialogHeadingMargin 0,0,0,16
+        HorizontalLayout {
+            padding: 24px;
+            padding-bottom: 16px;
+            spacing: 8px;
+            HyperlinkButton {
+                width: 44px;
+                glyph: "\u{E72B}";
+                foreground: Theme.text-primary;
+                clicked => {
+                    root.credits = false;
+                }
+            }
+            Text {
+                text: Tr.t("ABOUT_LINK_THIRD_PARTY_LICENSES");
+                color: Theme.text-primary;
+                font-size: 20px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            HyperlinkButton {
+                width: 44px;
+                glyph: "\u{E711}";
+                foreground: Theme.text-primary;
+                clicked => {
+                    root.close();
+                }
+            }
+        }
+        // The window can be shorter than the list: it scrolls under the fixed heading, as in the settings.
+        ScrollView {
+            preferred-height: body.preferred-height;
+            content-height: body.preferred-height;
+            content-width: self.visible-width;
+            body := VerticalLayout {
+                width: parent.width;
+                padding: 24px;
+                padding-top: 0px;
+                // Attribution required by the Slint Royalty-free license, section 2 (a).
+                AboutSlint { }
+                for lib in root.libraries: HorizontalLayout {
+                    // The link text lines up with the dialog padding, as the links of the About heading.
+                    padding-left: -12px;
+                    HyperlinkButton {
+                        text: lib.name;
+                        clicked => {
+                            AboutState.open-link(lib.url);
+                        }
+                    }
+                    Text {
+                        text: lib.license;
+                        color: Theme.text-secondary;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
                     }
                 }
             }

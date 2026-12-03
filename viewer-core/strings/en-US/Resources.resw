@@ -192,6 +192,9 @@
   <data name="ABOUT_LINK_LATEST_RELEASE" xml:space="preserve">
     <value>Latest releases</value>
   </data>
+  <data name="ABOUT_LINK_THIRD_PARTY_LICENSES" xml:space="preserve">
+    <value>Third-party licenses</value>
+  </data>
   <data name="ABOUT_LABEL_LAST_UPDATE" xml:space="preserve">
     <value>Last checked: </value>
   </data>

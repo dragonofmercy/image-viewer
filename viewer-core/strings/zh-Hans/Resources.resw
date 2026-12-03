@@ -192,6 +192,9 @@
   <data name="ABOUT_LINK_LATEST_RELEASE" xml:space="preserve">
     <value>最新版本</value>
   </data>
+  <data name="ABOUT_LINK_THIRD_PARTY_LICENSES" xml:space="preserve">
+    <value>第三方许可证</value>
+  </data>
   <data name="ABOUT_LABEL_LAST_UPDATE" xml:space="preserve">
     <value>上次检查: </value>
   </data>
