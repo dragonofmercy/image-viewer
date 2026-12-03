@@ -1274,9 +1274,10 @@ impl GlyphRenderer for SkiaItemRenderer<'_> {
             return;
         };
         let mut font = skia_safe::Font::from_typeface(type_face, font_size.get());
-        // ImageViewer patch: whole-pixel glyph origins and hinting, as DirectWrite does; subpixel positioning blurred dark text on a light background.
-        font.set_subpixel(false);
-        font.set_hinting(skia_safe::FontHinting::Normal);
+        font.set_subpixel(true);
+        // ImageViewer patch: ClearType-like LCD text; grayscale antialiasing looked blurred for dark text on a light background.
+        // Skia falls back to grayscale where LCD cannot work (non-opaque layers), and the target surface carries the pixel geometry.
+        font.set_edging(skia_safe::font::Edging::SubpixelAntiAlias);
         // The typeface itself is cached (keyed on blob + variation settings, not synthesis), so
         // faux styling has to be applied to this per-draw-call `Font` instead: skewing or
         // emboldening the cached typeface would leak into every other run drawn with it.

@@ -4,4 +4,4 @@ Copies of crates.io crates with a local change, wired through `[patch.crates-io]
 
 | Crate | Version | Change |
 |-------|---------|--------|
-| `i-slint-renderer-skia` | 1.19.0 | `itemrenderer.rs`, `draw_glyph_run`: `set_subpixel(false)` and `set_hinting(Normal)`, glyphs on whole pixels as DirectWrite draws them; dark text on a light background was blurred. |
+| `i-slint-renderer-skia` | 1.19.0 | LCD (ClearType-like) text, as grayscale antialiasing blurred dark text on a light background: `itemrenderer.rs`, `draw_glyph_run`, `set_edging(SubpixelAntiAlias)`; `software_surface.rs`, `wrap_pixels` gets `SurfaceProps` with `PixelGeometry::RGBH`. |

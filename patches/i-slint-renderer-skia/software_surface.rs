@@ -207,8 +207,10 @@ impl super::Surface for SoftwareSurface {
                 // Take the row length from the buffer, as the display does.
                 let row_bytes = pixels.len() / height.get() as usize;
                 let row_bytes = (row_bytes >= image_info.min_row_bytes()).then_some(row_bytes);
+                // ImageViewer patch: an RGB horizontal panel (the common one), so Skia draws LCD text. shortcut: BGR panels get colour fringes, read SPI_GETFONTSMOOTHINGORIENTATION if one is reported.
+                let surface_props = skia_safe::SurfaceProps::new(skia_safe::SurfacePropsFlags::default(), skia_safe::PixelGeometry::RGBH);
                 let mut surface_borrow =
-                    skia_safe::surfaces::wrap_pixels(&image_info, pixels, row_bytes, None)
+                    skia_safe::surfaces::wrap_pixels(&image_info, pixels, row_bytes, Some(&surface_props))
                         .ok_or_else(|| {
                             "Error wrapping target buffer for rendering into with Skia".to_string()
                         })?;
