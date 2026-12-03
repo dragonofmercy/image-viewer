@@ -150,7 +150,7 @@ export component MainWindow inherits Window {
             self.focus();
         }
         key-pressed(event) => {
-            // A shortcut can remove the hovered target (pane, strip), whose ToolTip then never sees the hover end.
+            // A shortcut can remove the hovered target (pane, strip), whose TipArea then never sees the hover end.
             TipState.shown = false;
             // Ctrl+Shift+S may report an upper-case letter.
             let key = event.text.to-lowercase();

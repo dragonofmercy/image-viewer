@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Icon } from "icon.slint";
-import { ToolTip, TipState } from "tooltip.slint";
+import { TipArea } from "tooltip.slint";
 
 // A MenuFlyout can be declared inside; open it from `clicked`. See menu-flyout.slint.
 export component AppBarButton inherits Rectangle {
@@ -59,19 +59,13 @@ export component AppBarButton inherits Rectangle {
         }
     }
 
-    touch := TouchArea {
+    touch := TipArea {
         enabled: root.enabled;
         mouse-cursor: MouseCursor.pointer;
+        tooltip: root.label == "" ? root.tooltip : "";
         clicked => {
-            // The tooltip would stay over the flyout or the dialog the button opens.
-            TipState.shown = false;
             root.clicked();
         }
-    }
-
-    ToolTip {
-        hover: touch.has-hover;
-        text: root.label == "" ? root.tooltip : "";
     }
 
 

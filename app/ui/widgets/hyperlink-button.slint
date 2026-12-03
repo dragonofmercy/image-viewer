@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { TipArea } from "tooltip.slint";
 
 // Text link, underlined on hover. No padding: it sits flush with its text, as tall as it, so the underline spans the text only.
 export component HyperlinkButton inherits Rectangle {
@@ -6,7 +7,7 @@ export component HyperlinkButton inherits Rectangle {
     in property <color> foreground: Theme.accent;
     in property <bool> enabled: true;
     in property <length> font-size: 14px;
-    out property <bool> has-hover: touch.has-hover;
+    in property <string> tooltip;
     callback clicked;
 
     HorizontalLayout {
@@ -26,8 +27,9 @@ export component HyperlinkButton inherits Rectangle {
         }
     }
 
-    touch := TouchArea {
+    touch := TipArea {
         enabled: root.enabled;
+        tooltip: root.tooltip;
         mouse-cursor: MouseCursor.pointer;
         clicked => {
             root.clicked();

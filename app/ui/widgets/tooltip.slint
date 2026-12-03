@@ -10,15 +10,25 @@ export global TipState {
     in-out property <length> bottom;
 }
 
-// Place it inside the target (it fills it) and bind `hover` to the target's hover; shows after 500ms of hover. An empty `text` shows nothing.
-// Not usable as a direct child of a layout: put it in a Rectangle.
-export component ToolTip inherits Rectangle {
-    in property <string> text;
-    in property <bool> hover;
+// The TouchArea of a target that has a tooltip: shown after 500ms of hover, hidden when the pointer leaves or presses. An empty `tooltip` shows nothing.
+export component TipArea inherits TouchArea {
+    in property <string> tooltip;
     property <bool> showing;
 
-    changed hover => {
-        if !root.hover && root.showing {
+    changed has-hover => {
+        if !self.has-hover {
+            root.hide();
+        }
+    }
+    // The tooltip would stay over the flyout or the dialog a click opens. Answers no event: `clicked` still reaches the caller.
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down {
+            root.hide();
+        }
+    }
+
+    function hide() {
+        if root.showing {
             root.showing = false;
             TipState.shown = false;
         }
@@ -26,9 +36,9 @@ export component ToolTip inherits Rectangle {
 
     Timer {
         interval: 500ms;
-        running: root.hover && !root.showing && root.text != "";
+        running: root.has-hover && !root.showing && root.tooltip != "";
         triggered => {
-            TipState.text = root.text;
+            TipState.text = root.tooltip;
             TipState.center = root.absolute-position.x + root.width / 2;
             TipState.top = root.absolute-position.y;
             TipState.bottom = root.absolute-position.y + root.height;

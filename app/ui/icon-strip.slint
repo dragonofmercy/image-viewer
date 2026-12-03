@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Tr } from "tr.slint";
 import { Icon } from "widgets/icon.slint";
-import { ToolTip } from "widgets/tooltip.slint";
+import { TipArea } from "widgets/tooltip.slint";
 
 export struct IconSizeItem {
     thumb: image,
@@ -129,14 +129,11 @@ export component IconStrip inherits Rectangle {
                         horizontal-alignment: center;
                     }
                 }
-                touch := TouchArea {
+                touch := TipArea {
+                    tooltip: item.tooltip;
                     clicked => {
                         root.choose(i);
                     }
-                }
-                ToolTip {
-                    hover: touch.has-hover;
-                    text: item.tooltip;
                 }
             }
         }

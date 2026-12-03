@@ -3,7 +3,6 @@ import { DialogTitle } from "widgets/dialog-title.slint";
 import { Theme } from "theme.slint";
 import { Tr } from "tr.slint";
 import { Icon } from "widgets/icon.slint";
-import { ToolTip } from "widgets/tooltip.slint";
 import { HyperlinkButton } from "widgets/hyperlink-button.slint";
 
 export struct InfoFields {
@@ -121,16 +120,13 @@ export component InfoPane inherits Rectangle {
                 // Only as wide as the text, so the click area ends where the link does; a long path is elided, whole in the tooltip.
                 HorizontalLayout {
                     alignment: start;
-                    folder-link := HyperlinkButton {
+                    HyperlinkButton {
                         width: min(self.preferred-width, 248px);
                         text: root.info.folder;
                         font-size: 12px;
+                        tooltip: root.info.folder + "\n" + Tr.t("FILE_INFORMATION_FOLDER_PATH_TIP");
                         clicked => {
                             root.folder-clicked();
-                        }
-                        ToolTip {
-                            hover: folder-link.has-hover;
-                            text: root.info.folder + "\n" + Tr.t("FILE_INFORMATION_FOLDER_PATH_TIP");
                         }
                     }
                 }
