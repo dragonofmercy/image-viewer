@@ -32,13 +32,13 @@ Image extensions supported: jpg, jpeg, bmp, png, gif, tif, tiff, tga, ico, webp,
 
 ## How to build
 
-**Requirements**: Windows 10 1809 or later (x64) and the [Rust](https://rustup.rs/) stable toolchain for MSVC (Visual Studio Build Tools with the C++ workload). No license key is needed.
+**Requirements**: Windows 10 1809 or later (x64) and the [Rust](https://rustup.rs/) stable toolchain for MSVC (Visual Studio Build Tools with the C++ workload).
 
 ```pwsh
 cargo build --release
 ```
 
-The runnable exe is `target\release\ImageViewer.exe`. The DLLs from `native\` must stay next to the exe: the C++ runtime is needed to start the app, libheif to open heic, heif and avif files.
+The runnable exe is `target\release\ImageViewer.exe`. The DLLs from `native\` must stay next to the exe: the C++ runtime is needed to start the app, libheif to open heic, heif and avif files, libjxl to save as JPEG XL.
 
 ## How to install
 
@@ -47,7 +47,7 @@ The runnable exe is `target\release\ImageViewer.exe`. The DLLs from `native\` mu
 1. Download `Setup.exe` from the [latest release](https://github.com/dragonofmercy/image-viewer/releases).
 2. Run `Setup.exe`. Windows SmartScreen will warn that the file is not signed - click **More info** then **Run anyway**.
 3. The installer is silent (no wizard). It places the app in `%LOCALAPPDATA%\Dragon.ImageViewer\`, adds a Start Menu shortcut, and launches the app when done.
-4. Updates are downloaded and applied automatically from within the app (toast notification when a new version is available, plus a **Check for updates** button in the About dialog).
+4. The app checks for updates and shows a notification when a new version is available. Download and install it from the notification, or with the **Check for updates** button in the About dialog.
 
 A portable zip is also published with each release. To uninstall, use **Settings > Apps > Installed apps > Image Viewer > Uninstall**.
 
@@ -59,8 +59,11 @@ This project stands on the shoulders of these open-source libraries:
 - [image](https://github.com/image-rs/image) - image decoding, encoding and processing
 - [jxl-oxide](https://github.com/tirr-c/jxl-oxide) - JPEG XL decoding
 - [resvg](https://github.com/linebender/resvg) - SVG rendering
-- [libheif](https://github.com/strukturag/libheif) with [libde265](https://github.com/strukturag/libde265) and [aom](https://aomedia.googlesource.com/aom/) - HEIC, HEIF and AVIF decoding
-- [Velopack](https://github.com/velopack/velopack) - installer and auto-updates
+- [libheif](https://github.com/strukturag/libheif) - HEIC, HEIF and AVIF support, with [libde265](https://github.com/strukturag/libde265) (HEVC decoding), [dav1d](https://code.videolan.org/videolan/dav1d) and [aom](https://aomedia.googlesource.com/aom/) (AV1)
+- [libjxl](https://github.com/libjxl/libjxl) with [Brotli](https://github.com/google/brotli) - JPEG XL encoding
+- [Velopack](https://github.com/velopack/velopack) - installer and updates
+
+Their licenses are listed in the app, under **About > Third-party licenses**.
 
 ## AI disclaimer
 
