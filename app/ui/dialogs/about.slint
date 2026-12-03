@@ -225,7 +225,13 @@ export component AboutDialog inherits ContentDialog {
                 padding: 24px;
                 padding-top: 0px;
                 // Attribution required by the Slint Royalty-free license, section 2 (a).
-                AboutSlint { }
+                // Its logo stretches to the width it gets: capped and centred.
+                HorizontalLayout {
+                    alignment: center;
+                    AboutSlint {
+                        width: 200px;
+                    }
+                }
                 for lib in root.libraries: HorizontalLayout {
                     // The link text lines up with the dialog padding, as the links of the About heading.
                     padding-left: -12px;
