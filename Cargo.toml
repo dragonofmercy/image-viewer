@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["viewer-core", "app"]
+# Patched dependencies, not members: see patches\README.md.
+exclude = ["patches"]
 
 [workspace.package]
 edition = "2024"
@@ -10,3 +12,6 @@ version = "2.3.0"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[patch.crates-io]
+i-slint-renderer-skia = { path = "patches/i-slint-renderer-skia" }
