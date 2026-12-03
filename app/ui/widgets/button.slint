@@ -12,7 +12,7 @@ component ButtonBase inherits Rectangle {
     min-height: 32px;
     border-radius: Theme.control-radius;
     border-width: 1px;
-    border-color: root.accent ? transparent : Theme.control-stroke;
+    border-color: root.accent ? transparent : Theme.control-elevation-stroke;
     background: root.accent ? (!root.enabled ? Theme.accent.with-alpha(0.37) : touch.pressed ? Theme.accent-pressed : touch.has-hover ? Theme.accent-hover : Theme.accent)
         : (!root.enabled ? Theme.control-fill : touch.pressed ? Theme.control-fill-pressed : touch.has-hover ? Theme.control-fill-hover : Theme.control-fill);
     accessible-role: button;

@@ -38,6 +38,9 @@ export global Theme {
     out property <color> control-fill-hover: root.dark ? #ffffff.with-alpha(0.084) : #f9f9f9.with-alpha(0.5);
     out property <color> control-fill-pressed: root.dark ? #ffffff.with-alpha(0.033) : #f9f9f9.with-alpha(0.3);
     out property <color> control-stroke: root.dark ? #ffffff.with-alpha(0.07) : #000000.with-alpha(0.06);
+    // WinUI ControlElevationBorderBrush: the bottom edge is darker in light (ControlStrokeColorSecondary), the top lighter in dark.
+    out property <brush> control-elevation-stroke: root.dark ? @linear-gradient(180deg, #ffffff.with-alpha(0.093) 0%, #ffffff.with-alpha(0.093) 94%, #ffffff.with-alpha(0.07) 100%)
+        : @linear-gradient(180deg, #000000.with-alpha(0.058) 0%, #000000.with-alpha(0.058) 94%, #000000.with-alpha(0.162) 100%);
     out property <color> card-background: root.dark ? #ffffff.with-alpha(0.051) : #ffffff.with-alpha(0.7);
     out property <color> card-stroke: root.dark ? #000000.with-alpha(0.1) : #000000.with-alpha(0.058);
     out property <color> surface-stroke-flyout: root.dark ? #000000.with-alpha(0.2) : #000000.with-alpha(0.058);
