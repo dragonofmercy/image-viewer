@@ -1,6 +1,6 @@
 # Patched dependencies
 
-Copies of crates.io crates with a local change, wired through `[patch.crates-io]` in the workspace `Cargo.toml`. On a Slint upgrade, copy the new crate version from the cargo registry and re-apply the change, or the build keeps the old version.
+Copies of crates.io crates with a local change, wired through `[patch.crates-io]` in the workspace `Cargo.toml`. On a Slint upgrade, copy the new crate version from the cargo registry and re-apply the change: otherwise cargo only warns that the patch is unused and the change is silently lost.
 
 | Crate | Version | Change |
 |-------|---------|--------|
