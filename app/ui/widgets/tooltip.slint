@@ -1,9 +1,9 @@
-// The tooltip shown, drawn by ToolTipOverlay. Slint's built-in Tooltip follows the pointer and can cover its target, so this one sits under the target.
+// The tooltip shown, drawn by ToolTipOverlay. Slint's built-in Tooltip follows the pointer and can cover its target, so this one sits centred under the target.
 export global TipState {
     in-out property <string> text;
     in-out property <bool> shown;
-    // Window coordinates of the target: left edge, top and bottom (the tooltip flips above it near the window bottom).
-    in-out property <length> x;
+    // Window coordinates of the target: horizontal centre, top and bottom (the tooltip flips above it near the window bottom).
+    in-out property <length> center;
     in-out property <length> top;
     in-out property <length> bottom;
 }
@@ -27,7 +27,7 @@ export component ToolTip inherits Rectangle {
         running: root.hover && !root.showing && root.text != "";
         triggered => {
             TipState.text = root.text;
-            TipState.x = root.absolute-position.x;
+            TipState.center = root.absolute-position.x + root.width / 2;
             TipState.top = root.absolute-position.y;
             TipState.bottom = root.absolute-position.y + root.height;
             TipState.shown = true;
@@ -42,7 +42,7 @@ export component ToolTipOverlay inherits Rectangle {
         property <length> gap: 4px;
         width: self.preferred-width;
         height: self.preferred-height;
-        x: max(0px, min(TipState.x, root.width - self.width));
+        x: max(0px, min(TipState.center - self.width / 2, root.width - self.width));
         y: TipState.bottom + self.gap + self.height <= root.height ? TipState.bottom + self.gap : max(0px, TipState.top - self.gap - self.height);
         background: #000000;
         border-radius: 4px;
