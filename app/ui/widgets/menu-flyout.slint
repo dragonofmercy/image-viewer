@@ -73,9 +73,9 @@ export component MenuItem inherits Rectangle {
                 tint: root.enabled ? Theme.text-primary : Theme.text-disabled;
             }
         }
-        // 2px higher than centred (4px of bottom padding), so the label sits on the baseline of the smaller shortcut text.
+        // 1px higher than centred (2px of bottom padding), so the label sits on the baseline of the smaller shortcut text.
         VerticalLayout {
-            padding-bottom: 4px;
+            padding-bottom: 2px;
             horizontal-stretch: 1;
             Text {
                 text: root.text;
