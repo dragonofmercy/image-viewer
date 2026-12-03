@@ -222,9 +222,12 @@ export component AboutDialog inherits ContentDialog {
                 // scroll for nothing: fixed to its content (12px padding, 176x80 logo, 8px spacing, two 10px lines, 12px padding).
                 HorizontalLayout {
                     alignment: center;
-                    AboutSlint {
+                    Rectangle {
                         width: 200px;
                         height: 140px;
+                        AboutSlint { }
+                        // Swallows the clicks: the widget opens slint.dev without any hover feedback, so a stray click launched the browser.
+                        TouchArea { }
                     }
                 }
                 // Descriptions stay in English: names of formats and components, as the licenses.
