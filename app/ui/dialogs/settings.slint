@@ -1,3 +1,4 @@
+import { DialogTitle } from "../widgets/dialog-title.slint";
 import { Theme } from "../theme.slint";
 import { Tr } from "../tr.slint";
 import { ComboBox } from "../widgets/combo-box.slint";
@@ -34,17 +35,9 @@ export component SettingsDialog inherits ContentDialog {
         HorizontalLayout {
             padding: 24px;
             padding-bottom: 16px;
-            // 2px higher than centred, without changing the row height: the title looked low beside the buttons.
-            VerticalLayout {
-                padding-top: -2px;
-                padding-bottom: 2px;
+            DialogTitle {
+                text: Tr.t("FOOTER_TOOLBAR_MENU_OPTIONS");
                 horizontal-stretch: 1;
-                Text {
-                    text: Tr.t("FOOTER_TOOLBAR_MENU_OPTIONS");
-                    color: Theme.text-primary;
-                    font-size: 20px;
-                    vertical-alignment: center;
-                }
             }
             HyperlinkButton {
                 width: 44px;

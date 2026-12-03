@@ -1,3 +1,5 @@
+import { Theme } from "../theme.slint";
+
 // The tooltip shown, drawn by ToolTipOverlay. Slint's built-in Tooltip follows the pointer and can cover its target, so this one sits centred under the target.
 export global TipState {
     in-out property <string> text;
@@ -44,7 +46,7 @@ export component ToolTipOverlay inherits Rectangle {
         height: self.preferred-height;
         x: max(0px, min(TipState.center - self.width / 2, root.width - self.width));
         y: TipState.bottom + self.gap + self.height <= root.height ? TipState.bottom + self.gap : max(0px, TipState.top - self.gap - self.height);
-        background: #000000;
+        background: Theme.tooltip-background;
         border-radius: 4px;
         HorizontalLayout {
             padding-left: 9px;
@@ -53,7 +55,7 @@ export component ToolTipOverlay inherits Rectangle {
             padding-bottom: 6px;
             Text {
                 text: TipState.text;
-                color: #ffffff;
+                color: Theme.tooltip-text;
                 font-size: 12px;
                 wrap: no-wrap;
             }

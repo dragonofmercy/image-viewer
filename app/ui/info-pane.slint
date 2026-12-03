@@ -1,3 +1,4 @@
+import { DialogTitle } from "widgets/dialog-title.slint";
 import { Theme } from "theme.slint";
 import { Tr } from "tr.slint";
 import { Icon } from "widgets/icon.slint";
@@ -42,16 +43,8 @@ export component InfoPane inherits Rectangle {
         // Title row: text and a 44px column holding the close button.
         HorizontalLayout {
             padding-bottom: 16px;
-            // 2px higher than centred, without changing the row height: the title looked low beside the buttons.
-            VerticalLayout {
-                padding-top: -2px;
-                padding-bottom: 2px;
-                Text {
-                    text: Tr.t("FOOTER_TOOLBAR_MENU_FILE_INFO");
-                    font-size: 20px;
-                    color: Theme.text-primary;
-                    vertical-alignment: center;
-                }
+            DialogTitle {
+                text: Tr.t("FOOTER_TOOLBAR_MENU_FILE_INFO");
             }
             Rectangle {
                 width: 44px;

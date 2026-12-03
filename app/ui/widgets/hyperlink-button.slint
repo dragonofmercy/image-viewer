@@ -11,19 +11,21 @@ export component HyperlinkButton inherits Rectangle {
     out property <bool> has-hover: touch.has-hover;
     callback clicked;
 
-    // A text link is as tall as its text, as a web link.
-    min-height: root.glyph != "" ? 32px : 0px;
-    border-radius: Theme.control-radius;
-    background: root.glyph != "" ? Theme.subtle-fill(root.enabled, touch.pressed, touch.has-hover) : transparent;
+    property <bool> icon: root.glyph != "";
 
+    // A text link is as tall as its text, as a web link.
+    min-height: root.icon ? 32px : 0px;
+    border-radius: Theme.control-radius;
+    background: root.icon ? Theme.subtle-fill(root.enabled, touch.pressed, touch.has-hover) : transparent;
+
+    // A text link has no padding: it sits flush with its text, so the underline spans the text only.
     HorizontalLayout {
-        // A text link sits flush with its text, so the underline spans the text only.
-        padding-left: root.glyph != "" ? 11px : 0px;
-        padding-right: root.glyph != "" ? 11px : 0px;
-        padding-top: root.glyph != "" ? 5px : 0px;
-        padding-bottom: root.glyph != "" ? 5px : 0px;
         alignment: center;
-        if root.glyph != "": VerticalLayout {
+        if root.icon: VerticalLayout {
+            padding-left: 11px;
+            padding-right: 11px;
+            padding-top: 5px;
+            padding-bottom: 5px;
             alignment: center;
             Icon {
                 glyph: root.glyph;
@@ -31,7 +33,7 @@ export component HyperlinkButton inherits Rectangle {
                 tint: root.enabled ? root.foreground : Theme.text-disabled;
             }
         }
-        if root.glyph == "": Text {
+        if !root.icon: Text {
             text: root.text;
             font-size: root.font-size;
             vertical-alignment: center;

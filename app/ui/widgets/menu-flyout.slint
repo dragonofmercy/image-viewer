@@ -136,9 +136,8 @@ export component MenuFlyout inherits Rectangle {
             border-width: 1px;
             border-color: Theme.surface-stroke-flyout;
             border-radius: Theme.overlay-radius;
-            // WinUI flyout elevation, softer than the dialog one.
-            drop-shadow-blur: 16px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: Theme.flyout-shadow-blur;
+            drop-shadow-offset-y: Theme.flyout-shadow-offset;
             drop-shadow-color: Theme.flyout-shadow;
             VerticalLayout {
                 padding-top: 2px + 1px;

@@ -161,9 +161,8 @@ export component ComboBox inherits Rectangle {
                 border-width: 1px;
                 border-color: Theme.surface-stroke-flyout;
                 border-radius: Theme.overlay-radius;
-                // WinUI flyout elevation, as the menu flyout.
-                drop-shadow-blur: 16px;
-                drop-shadow-offset-y: 8px;
+                drop-shadow-blur: Theme.flyout-shadow-blur;
+                drop-shadow-offset-y: Theme.flyout-shadow-offset;
                 drop-shadow-color: Theme.flyout-shadow;
                 VerticalLayout {
                     padding: 1px;
