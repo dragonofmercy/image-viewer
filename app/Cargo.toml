@@ -17,10 +17,6 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 velopack = "=1.2.161"
 winreg = "0.56.0"
 
-[features]
-# Dev only: with SLINT_LIVE_PREVIEW=1 at build time, the .slint files are interpreted and reloaded when saved.
-live-preview = ["slint/live-preview"]
-
 [dev-dependencies]
 tempfile = "3.27.0"
 
