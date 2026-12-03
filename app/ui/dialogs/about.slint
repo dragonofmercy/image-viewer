@@ -218,11 +218,13 @@ export component AboutDialog inherits ContentDialog {
                 padding: 24px;
                 padding-top: 0px;
                 // Attribution required by the Slint Royalty-free license, section 2 (a).
-                // Its logo stretches to the width it gets: capped and centred.
+                // Its logo stretches to the width it gets: capped and centred. Its preferred height is 100% of the parent, which made the list
+                // scroll for nothing: fixed to its content (12px padding, 176x80 logo, 8px spacing, two 10px lines, 12px padding).
                 HorizontalLayout {
                     alignment: center;
                     AboutSlint {
                         width: 200px;
+                        height: 140px;
                     }
                 }
                 // Descriptions stay in English: names of formats and components, as the licenses.
