@@ -79,9 +79,8 @@ export component AboutDialog inherits ContentDialog {
                 }
                 HorizontalLayout {
                     padding-top: 5px;
-                    // 1.x: the first link is pulled 12px left (the button padding), the second sits 20px after it.
-                    padding-left: -12px;
-                    spacing: 20px;
+                    // 1.x gap between the link texts: 20px between the buttons plus their 11px paddings.
+                    spacing: 42px;
                     alignment: start;
                     HyperlinkButton {
                         font-size: 13px;
@@ -158,11 +157,9 @@ export component AboutDialog inherits ContentDialog {
                 title: AboutState.update-state == 2 ? Tr.t("ABOUT_UPDATE_INFO_UPDATE_LATEST")
                     : AboutState.update-state == 5 ? (AboutState.error != "" ? AboutState.error : Tr.t("ABOUT_UPDATE_INFO_ERROR_NO_INTERNET"))
                     : Tr.t("ABOUT_UPDATE_INFO_UPDATE_AVAILABLE");
-                // 1.x: Margin="0,0,-10,0" (and bold, dropped in 2.x).
                 if AboutState.update-state == 3 || AboutState.update-state == 4 || AboutState.update-state == 6 || (AboutState.update-state == 5 && (AboutState.failed-download || AboutState.installable)): HorizontalLayout {
                     // Retry wins over Install after a failed apply: the retried download ends ready at once.
                     property <bool> install: AboutState.update-state == 6 || (AboutState.update-state == 5 && !AboutState.failed-download);
-                    padding-right: -10px;
                     HyperlinkButton {
                         text: install ? Tr.t("ABOUT_BTN_INSTALL_UPDATE")
                             : AboutState.update-state == 4 ? Tr.t("ABOUT_BTN_DOWNLOAD_UPDATE_DOWNLOADING") + " " + AboutState.progress + "%"
@@ -229,8 +226,6 @@ export component AboutDialog inherits ContentDialog {
                     }
                 }
                 for lib in root.libraries: HorizontalLayout {
-                    // The link text lines up with the dialog padding, as the links of the About heading.
-                    padding-left: -12px;
                     HyperlinkButton {
                         text: lib.name;
                         clicked => {
