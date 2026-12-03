@@ -78,6 +78,12 @@
   <data name="FILE_INFORMATION_DIMENSIONS" xml:space="preserve">
     <value>Dimensioni immagine</value>
   </data>
+  <data name="FILE_INFORMATION_SHOOTING" xml:space="preserve">
+    <value>Shooting details</value>
+  </data>
+  <data name="FILE_INFORMATION_SHOW_ON_MAP" xml:space="preserve">
+    <value>Show on map</value>
+  </data>
   <data name="FILE_INFORMATION_FOLDER_PATH" xml:space="preserve">
     <value>Percorso cartella</value>
   </data>

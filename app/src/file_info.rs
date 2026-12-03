@@ -2,8 +2,9 @@
 
 use std::path::Path;
 
+use slint::{ModelRc, SharedString, VecModel};
 use viewer_core::format::humanize_bytes;
-use viewer_core::picture::Picture;
+use viewer_core::picture::{Picture, Shooting};
 
 use crate::InfoFields;
 use crate::win::locale::format_file_time;
@@ -12,6 +13,8 @@ pub fn describe(path: Option<&Path>, picture: Option<&Picture>) -> InfoFields {
     let (Some(path), Some(picture)) = (path, picture) else { return InfoFields::default() };
     // The file may have been deleted since it was loaded: the date and the size then stay blank.
     let meta = std::fs::metadata(path).ok();
+    let shooting = picture.exif().map(Shooting::read).unwrap_or_default();
+    let settings: Vec<SharedString> = shooting.settings.into_iter().map(Into::into).collect();
     InfoFields {
         name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().into(),
         folder: path.parent().map(|p| p.display().to_string()).unwrap_or_default().into(),
@@ -19,6 +22,16 @@ pub fn describe(path: Option<&Path>, picture: Option<&Picture>) -> InfoFields {
         size: meta.as_ref().map(|m| humanize_bytes(m.len() as f64)).unwrap_or_default().into(),
         dimensions: picture.dimensions_string().into(),
         depth: picture.depth_string().into(),
+        camera: shooting.camera.into(),
+        lens: shooting.lens.into(),
+        settings: ModelRc::new(VecModel::from(settings)),
+        taken: shooting.taken.map(format_file_time).unwrap_or_default().into(),
+        // OpenStreetMap: no account and no tracking parameter; opened only on a click.
+        map_url: shooting
+            .position
+            .map(|(lat, lon)| format!("https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=15/{lat:.6}/{lon:.6}"))
+            .unwrap_or_default()
+            .into(),
     }
 }
 

@@ -12,6 +12,12 @@ export struct InfoFields {
     size: string,
     depth: string,
     folder: string,
+    // Shooting details from the EXIF, empty when the file carries none.
+    camera: string,
+    lens: string,
+    settings: [string],
+    taken: string,
+    map-url: string,
 }
 
 // File information pane (XAML SplitView pane, Overlay, right): the parent places it; 320px wide, the 1px left border included.
@@ -19,6 +25,7 @@ export component InfoPane inherits Rectangle {
     in property <InfoFields> info;
     callback close;
     callback folder-clicked;
+    callback open-url(string);
 
     width: 320px;
     background: Theme.flyout-background;
@@ -102,6 +109,38 @@ export component InfoPane inherits Rectangle {
                     Text { text: root.info.dimensions; font-size: 12px; color: Theme.text-primary; }
                     Text { text: root.info.size; font-size: 12px; color: Theme.text-primary; }
                     Text { text: root.info.depth; font-size: 12px; color: Theme.text-primary; }
+                }
+            }
+        }
+        // Shooting details, each line only when the EXIF has it.
+        if root.info.camera != "" || root.info.lens != "" || root.info.settings.length > 0 || root.info.taken != "" || root.info.map-url != "": HorizontalLayout {
+            padding-top: 8px;
+            padding-bottom: 8px;
+            Rectangle {
+                width: 24px;
+                Icon { y: 2px; glyph: "\u{E722}"; size: 16px; tint: Theme.text-primary; }
+            }
+            VerticalLayout {
+                padding-left: 12px;
+                spacing: 8px;
+                Text { text: Tr.t("FILE_INFORMATION_SHOOTING"); max-width: 248px; color: Theme.text-primary; }
+                if root.info.camera != "": Text { text: root.info.camera; max-width: 248px; overflow: elide; font-size: 12px; color: Theme.text-primary; }
+                if root.info.lens != "": Text { text: root.info.lens; max-width: 248px; overflow: elide; font-size: 12px; color: Theme.text-primary; }
+                if root.info.settings.length > 0: HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    for value in root.info.settings: Text { text: value; font-size: 12px; color: Theme.text-primary; }
+                }
+                if root.info.taken != "": Text { text: root.info.taken; font-size: 12px; color: Theme.text-primary; }
+                if root.info.map-url != "": HorizontalLayout {
+                    alignment: start;
+                    HyperlinkButton {
+                        text: Tr.t("FILE_INFORMATION_SHOW_ON_MAP");
+                        font-size: 12px;
+                        clicked => {
+                            root.open-url(root.info.map-url);
+                        }
+                    }
                 }
             }
         }

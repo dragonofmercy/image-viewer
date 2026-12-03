@@ -12,6 +12,7 @@ mod ico;
 mod jxl;
 mod metadata;
 mod save;
+mod shooting;
 mod svg;
 
 #[doc(hidden)]
@@ -19,6 +20,7 @@ pub use heif::{encode_av1_heif, encode_av1_heif_with_metadata};
 #[doc(hidden)]
 pub use jxl::encode_jxl;
 pub use save::{Flip, Rotate, SaveError};
+pub use shooting::Shooting;
 pub use svg::VectorSource;
 
 /// Cap on the pixel memory one decode may allocate: a failed allocation aborts the process, so hostile headers must fail before it. Lets a 200+ Mpx RGBA image through.
