@@ -34,12 +34,17 @@ export component SettingsDialog inherits ContentDialog {
         HorizontalLayout {
             padding: 24px;
             padding-bottom: 16px;
-            Text {
-                text: Tr.t("FOOTER_TOOLBAR_MENU_OPTIONS");
-                color: Theme.text-primary;
-                font-size: 20px;
-                vertical-alignment: center;
+            // 4px higher than centred, without changing the row height: the title looked low beside the buttons.
+            VerticalLayout {
+                padding-top: -4px;
+                padding-bottom: 4px;
                 horizontal-stretch: 1;
+                Text {
+                    text: Tr.t("FOOTER_TOOLBAR_MENU_OPTIONS");
+                    color: Theme.text-primary;
+                    font-size: 20px;
+                    vertical-alignment: center;
+                }
             }
             HyperlinkButton {
                 width: 44px;

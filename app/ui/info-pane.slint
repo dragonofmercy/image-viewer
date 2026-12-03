@@ -42,11 +42,16 @@ export component InfoPane inherits Rectangle {
         // Title row: text and a 44px column holding the close button.
         HorizontalLayout {
             padding-bottom: 16px;
-            Text {
-                text: Tr.t("FOOTER_TOOLBAR_MENU_FILE_INFO");
-                font-size: 20px;
-                color: Theme.text-primary;
-                vertical-alignment: center;
+            // 4px higher than centred, without changing the row height: the title looked low beside the buttons.
+            VerticalLayout {
+                padding-top: -4px;
+                padding-bottom: 4px;
+                Text {
+                    text: Tr.t("FOOTER_TOOLBAR_MENU_FILE_INFO");
+                    font-size: 20px;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                }
             }
             Rectangle {
                 width: 44px;
