@@ -10,7 +10,8 @@ export component HyperlinkButton inherits Rectangle {
     in property <length> font-size: 14px;
     callback clicked;
 
-    min-height: 32px;
+    // A text link is as tall as its text, as a web link.
+    min-height: root.glyph != "" ? 32px : 0px;
     border-radius: Theme.control-radius;
     background: root.glyph != "" ? Theme.subtle-fill(root.enabled, touch.pressed, touch.has-hover) : transparent;
 
@@ -18,8 +19,8 @@ export component HyperlinkButton inherits Rectangle {
         // A text link sits flush with its text, so the underline spans the text only.
         padding-left: root.glyph != "" ? 11px : 0px;
         padding-right: root.glyph != "" ? 11px : 0px;
-        padding-top: 5px;
-        padding-bottom: 5px;
+        padding-top: root.glyph != "" ? 5px : 0px;
+        padding-bottom: root.glyph != "" ? 5px : 0px;
         alignment: center;
         if root.glyph != "": VerticalLayout {
             alignment: center;
