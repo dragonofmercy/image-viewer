@@ -24,6 +24,7 @@ export { InfoFields } from "info-pane.slint";
 export { CropLayout } from "cropper.slint";
 export { SettingsState } from "dialogs/settings.slint";
 export { AboutState } from "dialogs/about.slint";
+export { Links } from "widgets/hyperlink-button.slint";
 
 export component MainWindow inherits Window {
     in property <string> title-text;
@@ -65,7 +66,6 @@ export component MainWindow inherits Window {
     callback icon-size-step(int);
     in property <InfoFields> info;
     callback info-folder-clicked();
-    callback info-open-url(string);
     // Inline cropper, driven by controller.rs: the selection is in image pixels, drags come back in view px from their start.
     in property <bool> cropping;
     in property <float> crop-image-width;
@@ -375,9 +375,6 @@ export component MainWindow inherits Window {
                     }
                     folder-clicked => {
                         root.info-folder-clicked();
-                    }
-                    open-url(url) => {
-                        root.info-open-url(url);
                     }
                 }
             }

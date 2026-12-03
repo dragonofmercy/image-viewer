@@ -14,7 +14,7 @@ pub fn describe(path: Option<&Path>, picture: Option<&Picture>) -> InfoFields {
     // The file may have been deleted since it was loaded: the date and the size then stay blank.
     let meta = std::fs::metadata(path).ok();
     let shooting = picture.exif().map(Shooting::read).unwrap_or_default();
-    let settings: Vec<SharedString> = shooting.settings.into_iter().map(Into::into).collect();
+    let shown = shooting != Shooting::default();
     InfoFields {
         name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().into(),
         folder: path.parent().map(|p| p.display().to_string()).unwrap_or_default().into(),
@@ -22,9 +22,10 @@ pub fn describe(path: Option<&Path>, picture: Option<&Picture>) -> InfoFields {
         size: meta.as_ref().map(|m| humanize_bytes(m.len() as f64)).unwrap_or_default().into(),
         dimensions: picture.dimensions_string().into(),
         depth: picture.depth_string().into(),
+        shooting: shown,
         camera: shooting.camera.into(),
         lens: shooting.lens.into(),
-        settings: ModelRc::new(VecModel::from(settings)),
+        settings: ModelRc::new(VecModel::from(shooting.settings.into_iter().map(SharedString::from).collect::<Vec<_>>())),
         taken: shooting.taken.map(format_file_time).unwrap_or_default().into(),
         // OpenStreetMap: no account and no tracking parameter; opened only on a click.
         map_url: shooting

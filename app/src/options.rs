@@ -123,7 +123,6 @@ pub fn install(ui: &MainWindow, strings: &Rc<RefCell<Strings>>, updates: &Rc<Upd
     let u = updates.clone();
     ui.global::<AboutState>().on_closed(move || u.abandon());
     ui.global::<AboutState>().set_repository_url(REPOSITORY_URL.into());
-    ui.global::<AboutState>().on_open_url(|url| crate::win::shell::open_url(&url));
 }
 
 /// (update-state, progress, error, failed-download) of the About dialog for an update state.

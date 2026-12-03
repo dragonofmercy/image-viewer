@@ -12,7 +12,8 @@ export struct InfoFields {
     size: string,
     depth: string,
     folder: string,
-    // Shooting details from the EXIF, empty when the file carries none.
+    // Shooting details from the EXIF, empty when the file carries none (`shooting` false).
+    shooting: bool,
     camera: string,
     lens: string,
     settings: [string],
@@ -20,12 +21,28 @@ export struct InfoFields {
     map-url: string,
 }
 
+// One pane row: a 16px icon, then the lines (title and values) 8px apart.
+component InfoRow inherits HorizontalLayout {
+    in property <string> glyph;
+
+    padding-top: 8px;
+    padding-bottom: 8px;
+    Rectangle {
+        width: 24px;
+        Icon { y: 2px; glyph: root.glyph; size: 16px; tint: Theme.text-primary; }
+    }
+    VerticalLayout {
+        padding-left: 12px;
+        spacing: 8px;
+        @children
+    }
+}
+
 // File information pane (XAML SplitView pane, Overlay, right): the parent places it; 320px wide, the 1px left border included.
 export component InfoPane inherits Rectangle {
     in property <InfoFields> info;
     callback close;
     callback folder-clicked;
-    callback open-url(string);
 
     width: 320px;
     background: Theme.flyout-background;
@@ -47,126 +64,78 @@ export component InfoPane inherits Rectangle {
         padding: 16px;
         padding-left: 17px;
         alignment: start;
-        // Title row: text and a 44px column holding the close button.
+        // Title row: text and the 44px close button.
         HorizontalLayout {
             padding-bottom: 16px;
             DialogTitle {
                 text: Tr.t("FOOTER_TOOLBAR_MENU_FILE_INFO");
             }
-            Rectangle {
-                width: 44px;
-                IconButton {
-                    glyph: "\u{E711}";
-                    clicked => {
-                        root.close();
-                    }
+            IconButton {
+                glyph: "\u{E711}";
+                clicked => {
+                    root.close();
                 }
             }
         }
         // Rows 1 and 2: the 16px icon centered on one 20px text line (Margin="4,0"); rows 3 and 4: icon at the top (Margin="4,2"). Both land at y 2px.
         // No right padding: the text keeps its 248px MaxWidth as in XAML, where it may run into the pane padding.
         // File name.
-        HorizontalLayout {
-            padding-top: 8px;
-            padding-bottom: 8px;
-            Rectangle {
-                width: 24px;
-                Icon { y: 2px; glyph: "\u{E91B}"; size: 16px; tint: Theme.text-primary; }
-            }
-            HorizontalLayout {
-                padding-left: 12px;
-                Text { text: root.info.name; max-width: 248px; overflow: elide; wrap: no-wrap; color: Theme.text-primary; }
-            }
+        InfoRow {
+            glyph: "\u{E91B}";
+            Text { text: root.info.name; max-width: 248px; overflow: elide; wrap: no-wrap; color: Theme.text-primary; }
         }
         // Date.
-        HorizontalLayout {
-            padding-top: 8px;
-            padding-bottom: 8px;
-            Rectangle {
-                width: 24px;
-                Icon { y: 2px; glyph: "\u{E787}"; size: 16px; tint: Theme.text-primary; }
-            }
-            HorizontalLayout {
-                padding-left: 12px;
-                Text { text: root.info.date; max-width: 248px; wrap: word-wrap; color: Theme.text-primary; }
-            }
+        InfoRow {
+            glyph: "\u{E787}";
+            Text { text: root.info.date; max-width: 248px; wrap: word-wrap; color: Theme.text-primary; }
         }
         // Dimensions, size, depth.
-        HorizontalLayout {
-            padding-top: 8px;
-            padding-bottom: 8px;
-            Rectangle {
-                width: 24px;
-                Icon { y: 2px; glyph: "\u{EB3C}"; size: 16px; tint: Theme.text-primary; }
-            }
-            VerticalLayout {
-                padding-left: 12px;
-                spacing: 8px;
-                Text { text: Tr.t("FILE_INFORMATION_DIMENSIONS"); max-width: 248px; color: Theme.text-secondary; }
-                HorizontalLayout {
-                    spacing: 16px;
-                    alignment: start;
-                    Text { text: root.info.dimensions; font-size: 12px; color: Theme.text-primary; }
-                    Text { text: root.info.size; font-size: 12px; color: Theme.text-primary; }
-                    Text { text: root.info.depth; font-size: 12px; color: Theme.text-primary; }
-                }
+        InfoRow {
+            glyph: "\u{EB3C}";
+            Text { text: Tr.t("FILE_INFORMATION_DIMENSIONS"); max-width: 248px; color: Theme.text-secondary; }
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                Text { text: root.info.dimensions; font-size: 12px; color: Theme.text-primary; }
+                Text { text: root.info.size; font-size: 12px; color: Theme.text-primary; }
+                Text { text: root.info.depth; font-size: 12px; color: Theme.text-primary; }
             }
         }
         // Shooting details, each line only when the EXIF has it.
-        if root.info.camera != "" || root.info.lens != "" || root.info.settings.length > 0 || root.info.taken != "" || root.info.map-url != "": HorizontalLayout {
-            padding-top: 8px;
-            padding-bottom: 8px;
-            Rectangle {
-                width: 24px;
-                Icon { y: 2px; glyph: "\u{E722}"; size: 16px; tint: Theme.text-primary; }
+        if root.info.shooting: InfoRow {
+            glyph: "\u{E722}";
+            Text { text: Tr.t("FILE_INFORMATION_SHOOTING"); max-width: 248px; color: Theme.text-secondary; }
+            if root.info.camera != "": Text { text: root.info.camera; max-width: 248px; overflow: elide; font-size: 12px; color: Theme.text-primary; }
+            if root.info.lens != "": Text { text: root.info.lens; max-width: 248px; overflow: elide; font-size: 12px; color: Theme.text-primary; }
+            if root.info.settings.length > 0: HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                for value in root.info.settings: Text { text: value; font-size: 12px; color: Theme.text-primary; }
             }
-            VerticalLayout {
-                padding-left: 12px;
-                spacing: 8px;
-                Text { text: Tr.t("FILE_INFORMATION_SHOOTING"); max-width: 248px; color: Theme.text-secondary; }
-                if root.info.camera != "": Text { text: root.info.camera; max-width: 248px; overflow: elide; font-size: 12px; color: Theme.text-primary; }
-                if root.info.lens != "": Text { text: root.info.lens; max-width: 248px; overflow: elide; font-size: 12px; color: Theme.text-primary; }
-                if root.info.settings.length > 0: HorizontalLayout {
-                    spacing: 16px;
-                    alignment: start;
-                    for value in root.info.settings: Text { text: value; font-size: 12px; color: Theme.text-primary; }
-                }
-                if root.info.taken != "": Text { text: root.info.taken; font-size: 12px; color: Theme.text-primary; }
-                if root.info.map-url != "": HorizontalLayout {
-                    alignment: start;
-                    HyperlinkButton {
-                        text: Tr.t("FILE_INFORMATION_SHOW_ON_MAP");
-                        font-size: 12px;
-                        clicked => {
-                            root.open-url(root.info.map-url);
-                        }
-                    }
+            if root.info.taken != "": Text { text: root.info.taken; max-width: 248px; overflow: elide; font-size: 12px; color: Theme.text-primary; }
+            if root.info.map-url != "": HorizontalLayout {
+                alignment: start;
+                HyperlinkButton {
+                    text: Tr.t("FILE_INFORMATION_SHOW_ON_MAP");
+                    font-size: 12px;
+                    url: root.info.map-url;
                 }
             }
         }
         // Folder, a link to Explorer.
-        HorizontalLayout {
-            padding-top: 8px;
-            padding-bottom: 8px;
-            Rectangle {
-                width: 24px;
-                Icon { y: 2px; glyph: "\u{E838}"; size: 16px; tint: Theme.text-primary; }
-            }
-            VerticalLayout {
-                padding-left: 12px;
-                spacing: 8px;
-                Text { text: Tr.t("FILE_INFORMATION_FOLDER_PATH"); max-width: 248px; color: Theme.text-secondary; }
-                // Only as wide as the text, so the click area ends where the link does; a long path is elided, whole in the tooltip.
-                HorizontalLayout {
-                    alignment: start;
-                    HyperlinkButton {
-                        width: min(self.preferred-width, 248px);
-                        text: root.info.folder;
-                        font-size: 12px;
-                        tooltip: root.info.folder + "\n" + Tr.t("FILE_INFORMATION_FOLDER_PATH_TIP");
-                        clicked => {
-                            root.folder-clicked();
-                        }
+        InfoRow {
+            glyph: "\u{E838}";
+            Text { text: Tr.t("FILE_INFORMATION_FOLDER_PATH"); max-width: 248px; color: Theme.text-secondary; }
+            // Only as wide as the text, so the click area ends where the link does; a long path is elided, whole in the tooltip.
+            HorizontalLayout {
+                alignment: start;
+                HyperlinkButton {
+                    width: min(self.preferred-width, 248px);
+                    text: root.info.folder;
+                    font-size: 12px;
+                    tooltip: root.info.folder + "\n" + Tr.t("FILE_INFORMATION_FOLDER_PATH_TIP");
+                    clicked => {
+                        root.folder-clicked();
                     }
                 }
             }

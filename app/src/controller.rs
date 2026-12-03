@@ -151,7 +151,7 @@ impl Controller {
         controller.push_crop_ratios();
         let c = controller.clone();
         ui.on_info_folder_clicked(move || c.open_info_folder());
-        ui.on_info_open_url(|url| crate::win::shell::open_url(&url));
+        ui.global::<crate::Links>().on_open(|url| crate::win::shell::open_url(&url));
         let c = controller.clone();
         ui.on_icon_reveal_offset(|current, index, count, pitch, viewport| reveal_offset(current, usize::try_from(index).unwrap_or(0), usize::try_from(count).unwrap_or(0), pitch, viewport));
         ui.on_icon_size_chosen(move |i| c.select_icon_size(i));

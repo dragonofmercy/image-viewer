@@ -1,13 +1,19 @@
 import { Theme } from "../theme.slint";
 import { TipArea } from "tooltip.slint";
 
-// Text link, underlined on hover. No padding: it sits flush with its text, as tall as it, so the underline spans the text only.
+// Opens a URL in the browser, answered once by Rust (controller.rs).
+export global Links {
+    callback open(string);
+}
+
+// Text link, underlined on hover; with a `url` it opens it on click (and `clicked` still runs). No padding: it sits flush with its text, as tall as it, so the underline spans the text only.
 export component HyperlinkButton inherits Rectangle {
     in property <string> text;
     in property <color> foreground: Theme.accent;
     in property <bool> enabled: true;
     in property <length> font-size: 14px;
     in property <string> tooltip;
+    in property <string> url;
     callback clicked;
 
     HorizontalLayout {
@@ -32,6 +38,9 @@ export component HyperlinkButton inherits Rectangle {
         tooltip: root.tooltip;
         mouse-cursor: MouseCursor.pointer;
         clicked => {
+            if root.url != "" {
+                Links.open(root.url);
+            }
             root.clicked();
         }
     }

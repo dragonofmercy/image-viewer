@@ -22,7 +22,6 @@ export global AboutState {
     in property <string> error;
     in property <bool> failed-download;
     in property <bool> installable;
-    callback open-url(string);
     callback check();
     callback download();
     callback install();
@@ -87,16 +86,12 @@ export component AboutDialog inherits ContentDialog {
                     HyperlinkButton {
                         font-size: 13px;
                         text: Tr.t("ABOUT_LINK_GITHUB_REPOSITORY");
-                        clicked => {
-                            AboutState.open-url(AboutState.repository-url);
-                        }
+                        url: AboutState.repository-url;
                     }
                     HyperlinkButton {
                         font-size: 13px;
                         text: Tr.t("ABOUT_LINK_LATEST_RELEASE");
-                        clicked => {
-                            AboutState.open-url(AboutState.repository-url + "/releases");
-                        }
+                        url: AboutState.repository-url + "/releases";
                     }
                     HyperlinkButton {
                         font-size: 13px;
@@ -238,9 +233,7 @@ export component AboutDialog inherits ContentDialog {
                                 alignment: start;
                                 HyperlinkButton {
                                     text: lib.name;
-                                    clicked => {
-                                        AboutState.open-url(lib.url);
-                                    }
+                                    url: lib.url;
                                 }
                             }
                             Text {
