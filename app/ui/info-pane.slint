@@ -124,7 +124,7 @@ export component InfoPane inherits Rectangle {
                 // Only as wide as the text, so the click area ends where the link does; a long path is elided, whole in the tooltip.
                 HorizontalLayout {
                     alignment: start;
-                    HyperlinkButton {
+                    folder-link := HyperlinkButton {
                         width: min(self.preferred-width, 248px);
                         text: root.info.folder;
                         font-size: 12px;
@@ -132,6 +132,7 @@ export component InfoPane inherits Rectangle {
                             root.folder-clicked();
                         }
                         ToolTip {
+                            hover: folder-link.has-hover;
                             text: root.info.folder + "\n" + Tr.t("FILE_INFORMATION_FOLDER_PATH_TIP");
                         }
                     }

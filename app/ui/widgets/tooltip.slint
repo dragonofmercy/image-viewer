@@ -1,27 +1,61 @@
-import { Theme } from "../theme.slint";
+// The tooltip shown, drawn by ToolTipOverlay. Slint's built-in Tooltip follows the pointer and can cover its target, so this one sits under the target.
+export global TipState {
+    in-out property <string> text;
+    in-out property <bool> shown;
+    // Window coordinates of the target: left edge, top and bottom (the tooltip flips above it near the window bottom).
+    in-out property <length> x;
+    in-out property <length> top;
+    in-out property <length> bottom;
+}
 
-// Place it inside the target (it fills it); the built-in Tooltip shows after its fixed delay while the pointer rests on the target, is input-transparent and follows the pointer.
-// An empty `text` shows nothing. Not usable as a direct child of a layout: put it in a Rectangle.
+// Place it inside the target (it fills it) and bind `hover` to the target's hover; shows after 500ms of hover. An empty `text` shows nothing.
+// Not usable as a direct child of a layout: put it in a Rectangle.
 export component ToolTip inherits Rectangle {
     in property <string> text;
+    in property <bool> hover;
+    property <bool> showing;
 
-    if root.text != "": Tooltip {
-        Rectangle {
-            background: Theme.pane-background;
-            border-width: 1px;
-            border-color: Theme.surface-stroke-flyout;
-            border-radius: 4px;
-            HorizontalLayout {
-                padding-left: 8px + 1px;
-                padding-right: 8px + 1px;
-                padding-top: 5px + 1px;
-                padding-bottom: 5px + 1px;
-                Text {
-                    text: root.text;
-                    color: Theme.text-primary;
-                    font-size: 12px;
-                    wrap: no-wrap;
-                }
+    changed hover => {
+        if !root.hover && root.showing {
+            root.showing = false;
+            TipState.shown = false;
+        }
+    }
+
+    Timer {
+        interval: 500ms;
+        running: root.hover && !root.showing && root.text != "";
+        triggered => {
+            TipState.text = root.text;
+            TipState.x = root.absolute-position.x;
+            TipState.top = root.absolute-position.y;
+            TipState.bottom = root.absolute-position.y + root.height;
+            TipState.shown = true;
+            root.showing = true;
+        }
+    }
+}
+
+// Place it last in the window, filling it. A plain Rectangle: it never takes the input.
+export component ToolTipOverlay inherits Rectangle {
+    if TipState.shown: Rectangle {
+        property <length> gap: 4px;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        x: max(0px, min(TipState.x, root.width - self.width));
+        y: TipState.bottom + self.gap + self.height <= root.height ? TipState.bottom + self.gap : max(0px, TipState.top - self.gap - self.height);
+        background: #000000;
+        border-radius: 4px;
+        HorizontalLayout {
+            padding-left: 9px;
+            padding-right: 9px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            Text {
+                text: TipState.text;
+                color: #ffffff;
+                font-size: 12px;
+                wrap: no-wrap;
             }
         }
     }

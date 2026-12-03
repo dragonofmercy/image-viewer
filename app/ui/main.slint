@@ -4,6 +4,7 @@ import { Tr } from "tr.slint";
 import { FocusReturn } from "widgets/menu-flyout.slint";
 import { ProgressRing } from "widgets/progress-ring.slint";
 import { Icon } from "widgets/icon.slint";
+import { TipState, ToolTipOverlay } from "widgets/tooltip.slint";
 import { Footer, Commands, AppState } from "footer.slint";
 import { ImageView } from "image-view.slint";
 import { IconStrip, IconSizeItem } from "icon-strip.slint";
@@ -149,6 +150,8 @@ export component MainWindow inherits Window {
             self.focus();
         }
         key-pressed(event) => {
+            // A shortcut can remove the hovered target (pane, strip), whose ToolTip then never sees the hover end.
+            TipState.shown = false;
             // Ctrl+Shift+S may report an upper-case letter.
             let key = event.text.to-lowercase();
             let ctrl = event.modifiers.control;
@@ -394,5 +397,6 @@ export component MainWindow inherits Window {
             caption-hover: root.caption-hover;
             caption-pressed: root.caption-pressed;
         }
+        ToolTipOverlay { }
     }
 }
