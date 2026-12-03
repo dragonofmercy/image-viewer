@@ -32,18 +32,18 @@ export component AboutDialog inherits ContentDialog {
     // Shows the third-party licenses in place of the About content.
     property <bool> credits;
     // Hand-kept: the Cargo crates the app ships and the libraries compiled into the DLLs of native\.
-    property <[{name: string, license: string, url: string}]> libraries: [
-        { name: "Slint", license: "Slint Royalty-free 2.0", url: "https://slint.dev" },
-        { name: "image", license: "MIT / Apache-2.0", url: "https://github.com/image-rs/image" },
-        { name: "jxl-oxide", license: "MIT / Apache-2.0", url: "https://github.com/tirr-c/jxl-oxide" },
-        { name: "resvg", license: "MIT / Apache-2.0", url: "https://github.com/linebender/resvg" },
-        { name: "Velopack", license: "MIT", url: "https://github.com/velopack/velopack" },
-        { name: "libheif", license: "LGPL-3.0", url: "https://github.com/strukturag/libheif" },
-        { name: "libde265", license: "LGPL-3.0", url: "https://github.com/strukturag/libde265" },
-        { name: "dav1d", license: "BSD-2-Clause", url: "https://code.videolan.org/videolan/dav1d" },
-        { name: "aom", license: "BSD-2-Clause", url: "https://aomedia.googlesource.com/aom/" },
-        { name: "libjxl", license: "BSD-3-Clause", url: "https://github.com/libjxl/libjxl" },
-        { name: "Brotli", license: "MIT", url: "https://github.com/google/brotli" },
+    property <[{name: string, description: string, license: string, url: string}]> libraries: [
+        { name: "Slint", description: "User interface toolkit", license: "Slint Royalty-free 2.0", url: "https://slint.dev" },
+        { name: "image", description: "Image decoding, encoding and processing", license: "MIT / Apache-2.0", url: "https://github.com/image-rs/image" },
+        { name: "jxl-oxide", description: "JPEG XL decoding", license: "MIT / Apache-2.0", url: "https://github.com/tirr-c/jxl-oxide" },
+        { name: "resvg", description: "SVG rendering", license: "MIT / Apache-2.0", url: "https://github.com/linebender/resvg" },
+        { name: "Velopack", description: "Installer and automatic updates", license: "MIT", url: "https://github.com/velopack/velopack" },
+        { name: "libheif", description: "HEIC, HEIF and AVIF support", license: "LGPL-3.0", url: "https://github.com/strukturag/libheif" },
+        { name: "libde265", description: "HEVC decoding, used for HEIC", license: "LGPL-3.0", url: "https://github.com/strukturag/libde265" },
+        { name: "dav1d", description: "AV1 decoding, used for AVIF", license: "BSD-2-Clause", url: "https://code.videolan.org/videolan/dav1d" },
+        { name: "aom", description: "AV1 codec, used for AVIF", license: "BSD-2-Clause", url: "https://aomedia.googlesource.com/aom/" },
+        { name: "libjxl", description: "JPEG XL encoding", license: "BSD-3-Clause", url: "https://github.com/libjxl/libjxl" },
+        { name: "Brotli", description: "Compression, used by libjxl", license: "MIT", url: "https://github.com/google/brotli" },
     ];
     changed open => {
         if !self.open {
@@ -78,7 +78,7 @@ export component AboutDialog inherits ContentDialog {
                     font-size: 12px;
                 }
                 HorizontalLayout {
-                    padding-top: 5px;
+                    padding-top: 12px;
                     // 1.x gap between the link texts: 20px between the buttons plus their 11px paddings.
                     spacing: 42px;
                     alignment: start;
@@ -225,19 +225,39 @@ export component AboutDialog inherits ContentDialog {
                         width: 200px;
                     }
                 }
-                for lib in root.libraries: HorizontalLayout {
-                    HyperlinkButton {
-                        text: lib.name;
-                        clicked => {
-                            AboutState.open-link(lib.url);
-                        }
+                // Descriptions stay in English: names of formats and components, as the licenses.
+                for lib[i] in root.libraries: VerticalLayout {
+                    if i > 0: Rectangle {
+                        height: 1px;
+                        background: Theme.dialog-stroke;
                     }
-                    Text {
-                        text: lib.license;
-                        color: Theme.text-secondary;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
+                    HorizontalLayout {
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                        VerticalLayout {
+                            spacing: 2px;
+                            HorizontalLayout {
+                                alignment: start;
+                                HyperlinkButton {
+                                    text: lib.name;
+                                    clicked => {
+                                        AboutState.open-link(lib.url);
+                                    }
+                                }
+                            }
+                            Text {
+                                text: lib.description;
+                                font-size: 12px;
+                                color: Theme.text-secondary;
+                            }
+                        }
+                        Text {
+                            text: lib.license;
+                            color: Theme.text-secondary;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
                     }
                 }
             }
