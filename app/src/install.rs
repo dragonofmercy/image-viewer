@@ -94,9 +94,20 @@ fn log(step: &str, r: io::Result<()>) {
     }
 }
 
+/// The 1.x launcher stub `ImageViewer.exe` beside `current\`, which Velopack leaves behind now that the stub is named after the pack
+/// title (`Image Viewer.exe`). `None` unless `exe` runs from the install's `current` folder, so nothing outside the install is touched.
+fn legacy_stub(exe: &Path) -> Option<PathBuf> {
+    let current = exe.parent()?;
+    let root = current.parent().filter(|_| current.file_name().is_some_and(|n| n.eq_ignore_ascii_case("current")))?;
+    Some(root.join("ImageViewer.exe"))
+}
+
 fn integrate() {
     if let Some(exe) = exe() {
         log("register integration", Integration::new("").register(&exe));
+        if let Some(stub) = legacy_stub(&exe) {
+            log("remove legacy launcher", ignore_missing(std::fs::remove_file(stub)));
+        }
     }
     log("remove legacy activator", Integration::new("").remove_legacy_activator());
 }
@@ -236,6 +247,14 @@ mod tests {
         assert!(!exists(&root, &format!(r"AppUserModelId\{AUMID}")));
         it.unregister().unwrap();
         let _ = Integration::hkcu().delete_subkey_all(&root);
+    }
+
+    #[test]
+    fn legacy_stub_only_beside_the_current_folder() {
+        let root = Path::new(r"C:\Users\u\AppData\Local\Dragon.ImageViewer");
+        assert_eq!(legacy_stub(&root.join("current").join("ImageViewer.exe")), Some(root.join("ImageViewer.exe")));
+        assert_eq!(legacy_stub(Path::new(r"D:\tools\ImageViewer.exe")), None);
+        assert_eq!(legacy_stub(Path::new("ImageViewer.exe")), None);
     }
 
     #[test]
