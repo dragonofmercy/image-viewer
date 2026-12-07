@@ -349,7 +349,7 @@
     <value>Tamanho menor</value>
   </data>
   <data name="FOOTER_TOOLBAR_EDIT_EXTERNAL" xml:space="preserve">
-    <value>Abrir no editor</value>
+    <value>Abrir a imagem em um editor externo</value>
   </data>
   <data name="FILE_INFORMATION_NAME_TIP" xml:space="preserve">
     <value>Abrir no editor externo</value>

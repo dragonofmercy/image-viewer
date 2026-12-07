@@ -244,7 +244,7 @@
     <value>更小尺寸</value>
   </data>
   <data name="FOOTER_TOOLBAR_EDIT_EXTERNAL" xml:space="preserve">
-    <value>在编辑器中打开</value>
+    <value>在外部编辑器中打开图像</value>
   </data>
   <data name="FILE_INFORMATION_NAME_TIP" xml:space="preserve">
     <value>在外部编辑器中打开</value>

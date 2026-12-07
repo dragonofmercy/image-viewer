@@ -244,7 +244,7 @@
     <value>Smaller size</value>
   </data>
   <data name="FOOTER_TOOLBAR_EDIT_EXTERNAL" xml:space="preserve">
-    <value>Open in editor</value>
+    <value>Open the image in an external editor</value>
   </data>
   <data name="FILE_INFORMATION_NAME_TIP" xml:space="preserve">
     <value>Open in the external editor</value>
