@@ -143,13 +143,6 @@ impl Controller {
         commands.on_toggle_fullscreen(bind(c, Self::toggle_fullscreen));
         commands.on_crop(bind(c, Self::start_crop));
         ui.on_dialog_closed(deferred(c, Self::dialog_closed));
-        // The editor error's button: Settings opens once the error dialog has closed.
-        let weak = ui.as_weak();
-        ui.on_error_action(move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.global::<Commands>().invoke_settings();
-            }
-        });
         ui.on_window_activated(bind(c, Self::reload_if_changed));
         ui.on_crop_reset(bind(c, Self::crop_reset));
         ui.on_crop_apply(bind(c, Self::crop_apply));
@@ -163,7 +156,6 @@ impl Controller {
         controller.push_crop_ratios();
         let c = controller.clone();
         ui.on_info_folder_clicked(move || c.open_info_folder());
-        ui.on_info_name_clicked(bind(&controller, Self::edit_external));
         ui.global::<crate::Links>().on_open(|url| crate::win::shell::open_url(&url));
         let c = controller.clone();
         ui.on_icon_reveal_offset(|current, index, count, pitch, viewport| reveal_offset(current, usize::try_from(index).unwrap_or(0), usize::try_from(count).unwrap_or(0), pitch, viewport));
@@ -320,8 +312,7 @@ impl Controller {
         let on_disk = stamp(&path);
         let cached = self.cache.borrow_mut().swap(left, &path, on_disk);
         if let Some((picture, stamp)) = cached {
-            self.stamp.set(Some(stamp));
-            self.disk_stamp.set(Some(stamp));
+            self.set_stamp(Some(stamp));
             self.finished(generation, Ok(picture), Duration::ZERO, requested);
             return true;
         }
@@ -329,12 +320,10 @@ impl Controller {
         // Already decoding as a preload: `preloaded` delivers it to this load.
         let preloading = self.preloading.borrow().as_ref().filter(|p| p.0 == path).map(|p| p.1);
         if let Some(stamp) = preloading {
-            self.stamp.set(Some(stamp));
-            self.disk_stamp.set(Some(stamp));
+            self.set_stamp(Some(stamp));
             return true;
         }
-        self.stamp.set(on_disk);
-        self.disk_stamp.set(on_disk);
+        self.set_stamp(on_disk);
         self.loader.request(Source::Path(path), generation, move |generation, result, decode| {
             if let Some(c) = current() {
                 c.finished(generation, result, decode, requested);
@@ -385,8 +374,7 @@ impl Controller {
         };
         match (waiting, result) {
             (Some(generation), result) => {
-                self.stamp.set(Some(stamp));
-                self.disk_stamp.set(Some(stamp));
+                self.set_stamp(Some(stamp));
                 self.finished(generation, result, Duration::ZERO, None);
             }
             (None, Ok(picture)) if !current => self.cache.borrow_mut().put(path, stamp, picture),
@@ -524,6 +512,12 @@ impl Controller {
         }
     }
 
+    /// The stamp a newly decoded picture was read under, for the cache and for the reload check alike.
+    fn set_stamp(&self, stamp: Option<Stamp>) {
+        self.stamp.set(stamp);
+        self.disk_stamp.set(stamp);
+    }
+
     /// The window was activated: decode the shown file again when it changed on disk meanwhile.
     fn reload_if_changed(&self) {
         if self.dialog_open() || self.modal.get() {
@@ -533,7 +527,7 @@ impl Controller {
             let doc = self.doc.borrow();
             (doc.inputs(), doc.path.clone())
         };
-        if let Some(path) = path.filter(|p| ui_state::reload_needed(&inputs, self.disk_stamp.get(), stamp(p))) {
+        if let Some(path) = path.filter(|p| ui_state::reload_needed(&inputs, self.disk_stamp.get(), || stamp(p))) {
             self.load(&path);
         }
     }

@@ -243,7 +243,7 @@ impl Settings {
         self.write_dword("Checkerboard", u32::from(v))
     }
 
-    /// Path of the external editor (2.x only; empty means the Windows edit verb).
+    /// Path of the external editor (2.x only; empty means Paint).
     pub fn external_editor(&self) -> String {
         self.string("ExternalEditor")
     }

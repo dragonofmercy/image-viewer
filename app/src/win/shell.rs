@@ -8,10 +8,13 @@ use windows::Win32::UI::Shell::{FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FO
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, w};
 
-fn open(target: &HSTRING) {
+fn launch(file: &HSTRING, params: PCWSTR, dir: PCWSTR) -> bool {
     // ShellExecuteW returns a value above 32 on success.
-    let result = unsafe { ShellExecuteW(None, w!("open"), PCWSTR(target.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
-    if result.0 as isize <= 32 {
+    unsafe { ShellExecuteW(None, w!("open"), PCWSTR(file.as_ptr()), params, dir, SW_SHOWNORMAL) }.0 as isize > 32
+}
+
+fn open(target: &HSTRING) {
+    if !launch(target, PCWSTR::null(), PCWSTR::null()) {
         eprintln!("cannot open {target}");
     }
 }
@@ -30,16 +33,12 @@ pub fn editor_program(setting: &str) -> &str {
     if program.is_empty() { DEFAULT_EDITOR } else { program }
 }
 
-fn launch(verb: PCWSTR, file: &HSTRING, params: PCWSTR, dir: PCWSTR) -> bool {
-    unsafe { ShellExecuteW(None, verb, PCWSTR(file.as_ptr()), params, dir, SW_SHOWNORMAL) }.0 as isize > 32
-}
-
 /// Opens `file` in the external editor `editor` (2.x only), Paint when it is empty. False when the program cannot be started.
 pub fn edit(file: &Path, editor: &str) -> bool {
     let params = HSTRING::from(format!("\"{}\"", file.display()));
     let dir = file.parent().map(|d| HSTRING::from(d.as_os_str()));
     let dir = dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr()));
-    launch(w!("open"), &HSTRING::from(editor_program(editor)), PCWSTR(params.as_ptr()), dir)
+    launch(&HSTRING::from(editor_program(editor)), PCWSTR(params.as_ptr()), dir)
 }
 
 /// Opens a URL in the default browser.

@@ -32,8 +32,9 @@ pub struct Flags {
 }
 
 /// The shown file changed on disk (an external editor saved it) and nothing of ours is at stake: it can be decoded again.
-pub fn reload_needed(i: &Inputs, shown: Option<Stamp>, on_disk: Option<Stamp>) -> bool {
-    (i.loaded || i.errored) && !i.loading && !i.saving && !i.cropping && !i.modified && i.has_path && on_disk.is_some() && shown.is_some() && on_disk != shown
+pub fn reload_needed(i: &Inputs, shown: Option<Stamp>, on_disk: impl FnOnce() -> Option<Stamp>) -> bool {
+    // The file is read only once the cheap checks pass: this runs on every window activation.
+    (i.loaded || i.errored) && !i.loading && !i.saving && !i.cropping && !i.modified && i.has_path && shown.is_some_and(|shown| on_disk().is_some_and(|d| d != shown))
 }
 
 /// The open cropper owns the whole surface: while it is up every image command is off. A running save turns them off too.
@@ -97,10 +98,12 @@ mod tests {
 
     #[test]
     fn reload_needed_rules() {
-        assert!(reload_needed(&file(), at(1), at(2)));
-        assert!(!reload_needed(&file(), at(1), at(1)));
-        assert!(!reload_needed(&file(), at(1), None));
-        assert!(!reload_needed(&file(), None, at(2)));
+        assert!(reload_needed(&file(), at(1), || at(2)));
+        assert!(!reload_needed(&file(), at(1), || at(1)));
+        assert!(!reload_needed(&file(), at(1), || None));
+        assert!(!reload_needed(&file(), None, || at(2)));
+        // No file read when the picture cannot be reloaded anyway.
+        assert!(!reload_needed(&Inputs { modified: true, ..file() }, at(1), || unreachable!()));
         for i in [
             Inputs { modified: true, ..file() },
             Inputs { loading: true, ..file() },
@@ -109,12 +112,12 @@ mod tests {
             Inputs { has_path: false, ..file() },
             Inputs { loaded: false, ..file() },
         ] {
-            assert!(!reload_needed(&i, at(1), at(2)));
+            assert!(!reload_needed(&i, at(1), || at(2)));
         }
         // A half-written file failed to decode: the finished write must retry it.
         let errored = Inputs { loaded: false, errored: true, ..file() };
-        assert!(reload_needed(&errored, at(1), at(2)));
-        assert!(!reload_needed(&errored, at(1), at(1)));
+        assert!(reload_needed(&errored, at(1), || at(2)));
+        assert!(!reload_needed(&errored, at(1), || at(1)));
     }
 
     fn file() -> Inputs {

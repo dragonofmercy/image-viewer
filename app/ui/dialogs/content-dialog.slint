@@ -34,11 +34,8 @@ export component ContentDialog inherits Rectangle {
     Rectangle {
         background: Theme.smoke;
     }
-    // Swallows pointer and wheel events over the content and the footer. A click outside a control takes the focus back from a text field.
+    // Swallows pointer and wheel events over the content and the footer.
     TouchArea {
-        clicked => {
-            keys.focus();
-        }
         scroll-event(event) => {
             EventResult.accept
         }
