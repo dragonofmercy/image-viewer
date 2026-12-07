@@ -10,6 +10,7 @@ export global Commands {
     callback save-as();
     callback delete();
     callback print();
+    callback edit-external();
     callback about();
     callback settings();
     callback quit();
@@ -42,6 +43,7 @@ export global AppState {
     in property <bool> save-direct;
     in property <bool> open: true;
     in property <bool> file-info;
+    in property <bool> edit-external;
     // The file information pane is open (the C# SplitView.IsPaneOpen).
     in-out property <bool> info-open;
     in property <bool> navigate;
@@ -148,6 +150,7 @@ export component Footer inherits Rectangle {
         y: (parent.height - self.height) / 2 + 1px;
         height: 40px;
         width: self.preferred-width;
+        AppBarButton { glyph: "\u{E70F}"; tooltip: Tr.t("FOOTER_TOOLBAR_EDIT_EXTERNAL"); enabled: AppState.edit-external; clicked => { Commands.edit-external(); } }
         if Theme.dark: AppBarButton { glyph: "\u{E706}"; tooltip: Tr.t("SETTINGS_FIELD_THEME_LIGHT"); clicked => { Commands.theme-light(); } }
         if !Theme.dark: AppBarButton { glyph: "\u{E708}"; tooltip: Tr.t("SETTINGS_FIELD_THEME_DARK"); clicked => { Commands.theme-dark(); } }
         AppBarButton {

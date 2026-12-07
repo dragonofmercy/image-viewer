@@ -1,7 +1,7 @@
 //! Shell launches (`Process.Start` in 1.x) and the recycle bin.
 
 use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Shell::{FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW, ShellExecuteW};
@@ -19,6 +19,36 @@ fn open(target: &HSTRING) {
 /// Opens a folder in Explorer.
 pub fn open_in_explorer(folder: &Path) {
     open(&HSTRING::from(folder.as_os_str()));
+}
+
+/// What `edit` launches: the configured editor, or the file type's "edit" verb.
+#[derive(Debug, PartialEq)]
+pub enum EditTarget {
+    Editor(PathBuf),
+    Verb,
+}
+
+/// The configured editor when it is set and `exists`, else the shell "edit" verb.
+pub fn edit_target(editor: &str, exists: impl Fn(&Path) -> bool) -> EditTarget {
+    let editor = editor.trim();
+    if !editor.is_empty() && exists(Path::new(editor)) { EditTarget::Editor(PathBuf::from(editor)) } else { EditTarget::Verb }
+}
+
+fn launch(verb: PCWSTR, file: &HSTRING, params: PCWSTR, dir: PCWSTR) -> bool {
+    unsafe { ShellExecuteW(None, verb, PCWSTR(file.as_ptr()), params, dir, SW_SHOWNORMAL) }.0 as isize > 32
+}
+
+/// Opens `file` in the external editor `editor` (2.x only); falls back to the "edit" verb when it is unset, missing or fails to start.
+pub fn edit(file: &Path, editor: &str) -> bool {
+    if let EditTarget::Editor(exe) = edit_target(editor, Path::exists) {
+        let params = HSTRING::from(format!("\"{}\"", file.display()));
+        let dir = file.parent().map(|d| HSTRING::from(d.as_os_str()));
+        let dir = dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr()));
+        if launch(w!("open"), &HSTRING::from(exe.as_os_str()), PCWSTR(params.as_ptr()), dir) {
+            return true;
+        }
+    }
+    launch(w!("edit"), &HSTRING::from(file.as_os_str()), PCWSTR::null(), PCWSTR::null())
 }
 
 /// Opens a URL in the default browser.
@@ -45,6 +75,17 @@ pub fn recycle(owner: HWND, path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::{EditTarget, edit_target};
+    use std::path::PathBuf;
+
+    #[test]
+    fn edit_target_uses_an_existing_editor_else_the_verb() {
+        assert_eq!(edit_target("", |_| true), EditTarget::Verb);
+        assert_eq!(edit_target("   ", |_| true), EditTarget::Verb);
+        assert_eq!(edit_target(r"C:\Program Files\Ed\ed.exe", |_| true), EditTarget::Editor(PathBuf::from(r"C:\Program Files\Ed\ed.exe")));
+        assert_eq!(edit_target(r"C:\gone.exe", |_| false), EditTarget::Verb);
+    }
+
     // Ignored by default: it leaves the file in the real recycle bin. Run with `cargo test -p imageviewer -- --ignored`.
     #[test]
     #[ignore]

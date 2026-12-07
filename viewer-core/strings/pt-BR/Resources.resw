@@ -348,4 +348,13 @@
   <data name="ICON_SIZE_SMALLER" xml:space="preserve">
     <value>Tamanho menor</value>
   </data>
+  <data name="FOOTER_TOOLBAR_EDIT_EXTERNAL" xml:space="preserve">
+    <value>Abrir no editor</value>
+  </data>
+  <data name="FILE_INFORMATION_NAME_TIP" xml:space="preserve">
+    <value>Abrir no editor externo</value>
+  </data>
+  <data name="SYSTEM_EDIT_EXTERNAL_ERROR" xml:space="preserve">
+    <value>Não foi possível abrir a imagem no editor.</value>
+  </data>
 </root>

@@ -24,6 +24,7 @@ pub struct Flags {
     pub file_info: bool,
     pub navigate: bool,
     pub icon_strip: bool,
+    pub edit_external: bool,
 }
 
 /// The open cropper owns the whole surface: while it is up every image command is off. A running save turns them off too.
@@ -38,6 +39,7 @@ pub fn flags(i: &Inputs) -> Flags {
         navigate: !i.cropping && !i.saving && i.folder_count > 1,
         // Fullscreen hides the strip in main.slint.
         icon_strip: enabled && i.has_icon_sizes,
+        edit_external: enabled && i.has_path && !i.modified,
     }
 }
 
@@ -101,7 +103,8 @@ mod tests {
                 open: true,
                 file_info: false,
                 navigate: false,
-                icon_strip: false
+                icon_strip: false,
+                edit_external: false
             }
         );
         assert_eq!(title_prefix(&i, "L", "P"), None);
@@ -119,6 +122,24 @@ mod tests {
         let i = Inputs { vector: true, ..file() };
         assert!(flags(&i).image_commands && !flags(&i).transform);
         assert!(flags(&file()).transform);
+    }
+
+    #[test]
+    fn edit_external_needs_a_saved_file() {
+        assert!(flags(&file()).edit_external);
+        assert!(!flags(&Inputs { modified: true, ..file() }).edit_external);
+        assert!(
+            !flags(&Inputs {
+                loaded: true,
+                modified: true,
+                ..Inputs::default()
+            })
+            .edit_external
+        );
+        assert!(!flags(&Inputs { loaded: true, ..Inputs::default() }).edit_external);
+        assert!(!flags(&Inputs { cropping: true, ..file() }).edit_external);
+        assert!(!flags(&Inputs { saving: true, ..file() }).edit_external);
+        assert!(!flags(&Inputs::default()).edit_external);
     }
 
     #[test]
@@ -156,7 +177,8 @@ mod tests {
                 open: true,
                 file_info: false,
                 navigate: false,
-                icon_strip: false
+                icon_strip: false,
+                edit_external: false
             }
         );
     }
@@ -178,7 +200,8 @@ mod tests {
                 open: false,
                 file_info: false,
                 navigate: false,
-                icon_strip: false
+                icon_strip: false,
+                edit_external: false
             }
         );
         assert!(flags(&file()).open);

@@ -43,6 +43,8 @@ export component InfoPane inherits Rectangle {
     in property <InfoFields> info;
     callback close;
     callback folder-clicked;
+    callback name-clicked;
+    in property <bool> can-edit;
 
     width: 320px;
     background: Theme.flyout-background;
@@ -82,7 +84,19 @@ export component InfoPane inherits Rectangle {
         // File name.
         InfoRow {
             glyph: "\u{E91B}";
-            Text { text: root.info.name; max-width: 248px; overflow: elide; wrap: no-wrap; color: Theme.text-primary; }
+            if !root.can-edit: Text { text: root.info.name; max-width: 248px; overflow: elide; wrap: no-wrap; color: Theme.text-primary; }
+            // A link to the external editor, only as wide as the name.
+            if root.can-edit: HorizontalLayout {
+                alignment: start;
+                HyperlinkButton {
+                    width: min(self.preferred-width, 248px);
+                    text: root.info.name;
+                    tooltip: root.info.name + "\n" + Tr.t("FILE_INFORMATION_NAME_TIP");
+                    clicked => {
+                        root.name-clicked();
+                    }
+                }
+            }
         }
         // Date.
         InfoRow {

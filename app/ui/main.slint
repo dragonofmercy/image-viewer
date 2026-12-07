@@ -66,6 +66,7 @@ export component MainWindow inherits Window {
     callback icon-size-step(int);
     in property <InfoFields> info;
     callback info-folder-clicked();
+    callback info-name-clicked();
     // Inline cropper, driven by controller.rs: the selection is in image pixels, drags come back in view px from their start.
     in property <bool> cropping;
     in property <float> crop-image-width;
@@ -189,6 +190,8 @@ export component MainWindow inherits Window {
                 Commands.settings();
             } else if ctrl && !alt && !shift && key == "i" {
                 if AppState.file-info { Commands.file-info(); }
+            } else if ctrl && !alt && !shift && key == "e" {
+                if AppState.edit-external { Commands.edit-external(); }
             } else if ctrl && !alt && !shift && key == "s" {
                 if AppState.save-direct { Commands.save(); }
             } else if ctrl && !alt && shift && key == "s" {
@@ -372,6 +375,10 @@ export component MainWindow inherits Window {
                     info: root.info;
                     close => {
                         AppState.info-open = false;
+                    }
+                    can-edit: AppState.edit-external;
+                    name-clicked => {
+                        root.info-name-clicked();
                     }
                     folder-clicked => {
                         root.info-folder-clicked();

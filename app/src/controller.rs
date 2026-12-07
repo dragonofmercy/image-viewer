@@ -126,6 +126,7 @@ impl Controller {
         commands.on_first(bind(c, Self::first));
         commands.on_last(bind(c, Self::last));
         commands.on_file_info(bind(c, Self::open_info));
+        commands.on_edit_external(bind(c, Self::edit_external));
         // `MainWindow.xaml.cs` button handlers: the flip buttons pass the opposite ImageSharp mode, kept as is.
         commands.on_rotate_left(bind(c, |c| c.rotate_flip(Rotate::Rotate270, Flip::None)));
         commands.on_rotate_right(bind(c, |c| c.rotate_flip(Rotate::Rotate90, Flip::None)));
@@ -151,6 +152,7 @@ impl Controller {
         controller.push_crop_ratios();
         let c = controller.clone();
         ui.on_info_folder_clicked(move || c.open_info_folder());
+        ui.on_info_name_clicked(bind(&controller, Self::edit_external));
         ui.global::<crate::Links>().on_open(|url| crate::win::shell::open_url(&url));
         let c = controller.clone();
         ui.on_icon_reveal_offset(|current, index, count, pitch, viewport| reveal_offset(current, usize::try_from(index).unwrap_or(0), usize::try_from(count).unwrap_or(0), pitch, viewport));
@@ -486,6 +488,18 @@ impl Controller {
         let folder = self.doc.borrow().path.as_deref().and_then(Path::parent).map(Path::to_path_buf);
         if let Some(folder) = folder {
             shell::open_in_explorer(&folder);
+        }
+    }
+
+    /// Opens the current file in the external editor (2.x only); an error dialog when nothing could be launched.
+    fn edit_external(&self) {
+        let (path, allowed) = {
+            let doc = self.doc.borrow();
+            (doc.path.clone(), ui_state::flags(&doc.inputs()).edit_external)
+        };
+        let Some(path) = path.filter(|_| allowed && !self.dialog_open()) else { return };
+        if !shell::edit(&path, &Settings::app().external_editor()) {
+            self.show_error("SYSTEM_EDIT_EXTERNAL_ERROR");
         }
     }
 
@@ -1022,6 +1036,7 @@ impl Controller {
         app.set_save_direct(flags.save_direct);
         app.set_open(flags.open);
         app.set_file_info(flags.file_info);
+        app.set_edit_external(flags.edit_external);
         app.set_navigate(flags.navigate);
         app.set_icon_strip(flags.icon_strip);
         app.set_dimensions_text(dimensions.into());
