@@ -252,4 +252,16 @@
   <data name="SYSTEM_EDIT_EXTERNAL_ERROR" xml:space="preserve">
     <value>No se pudo abrir la imagen en el editor.</value>
   </data>
+  <data name="SETTINGS_FIELD_EDITOR" xml:space="preserve">
+    <value>Editor externo</value>
+  </data>
+  <data name="SETTINGS_FIELD_EDITOR_DEFAULT" xml:space="preserve">
+    <value>Predeterminado de Windows</value>
+  </data>
+  <data name="SETTINGS_FIELD_EDITOR_BROWSE" xml:space="preserve">
+    <value>Examinar...</value>
+  </data>
+  <data name="SETTINGS_FIELD_EDITOR_RESET" xml:space="preserve">
+    <value>Usar el valor predeterminado de Windows</value>
+  </data>
 </root>
