@@ -6,7 +6,7 @@ exclude = ["patches"]
 
 [workspace.package]
 edition = "2024"
-version = "2.4.0"
+version = "2.5.0"
 
 [profile.release]
 lto = "thin"
