@@ -250,7 +250,10 @@
     <value>In externem Editor öffnen</value>
   </data>
   <data name="SYSTEM_EDIT_EXTERNAL_ERROR" xml:space="preserve">
-    <value>Das Bild konnte nicht im Editor geöffnet werden.</value>
+    <value>"{0}" konnte nicht gestartet werden. Überprüfen Sie das in den Einstellungen gewählte Programm.</value>
+  </data>
+  <data name="SYSTEM_EDIT_EXTERNAL_ERROR_TITLE" xml:space="preserve">
+    <value>Editor kann nicht geöffnet werden</value>
   </data>
   <data name="SETTINGS_FIELD_EDITOR" xml:space="preserve">
     <value>Externer Editor</value>

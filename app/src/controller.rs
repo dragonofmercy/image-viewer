@@ -143,6 +143,13 @@ impl Controller {
         commands.on_toggle_fullscreen(bind(c, Self::toggle_fullscreen));
         commands.on_crop(bind(c, Self::start_crop));
         ui.on_dialog_closed(deferred(c, Self::dialog_closed));
+        // The editor error's button: Settings opens once the error dialog has closed.
+        let weak = ui.as_weak();
+        ui.on_error_action(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<Commands>().invoke_settings();
+            }
+        });
         ui.on_window_activated(bind(c, Self::reload_if_changed));
         ui.on_crop_reset(bind(c, Self::crop_reset));
         ui.on_crop_apply(bind(c, Self::crop_apply));
@@ -506,8 +513,14 @@ impl Controller {
             (doc.path.clone(), ui_state::flags(&doc.inputs()).edit_external)
         };
         let Some(path) = path.filter(|_| allowed && !self.dialog_open()) else { return };
-        if !shell::edit(&path, &Settings::app().external_editor()) {
-            self.show_error("SYSTEM_EDIT_EXTERNAL_ERROR");
+        let editor = Settings::app().external_editor();
+        if !shell::edit(&path, &editor) {
+            let Some(ui) = self.ui.upgrade() else { return };
+            let strings = self.strings.borrow();
+            ui.set_error_title(strings.get("SYSTEM_EDIT_EXTERNAL_ERROR_TITLE").into());
+            ui.set_error_message(strings.get("SYSTEM_EDIT_EXTERNAL_ERROR").replace("{0}", shell::editor_program(&editor)).into());
+            ui.set_error_action_text(strings.get("FOOTER_TOOLBAR_MENU_OPTIONS").into());
+            ui.set_error_open(true);
         }
     }
 
@@ -929,7 +942,9 @@ impl Controller {
             self.doc.borrow_mut().defer_error(key);
             return;
         }
+        ui.set_error_title("".into());
         ui.set_error_message(self.strings.borrow().get(key).into());
+        ui.set_error_action_text("".into());
         ui.set_error_open(true);
     }
 

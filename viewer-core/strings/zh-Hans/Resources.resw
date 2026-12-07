@@ -250,7 +250,10 @@
     <value>在外部编辑器中打开</value>
   </data>
   <data name="SYSTEM_EDIT_EXTERNAL_ERROR" xml:space="preserve">
-    <value>无法在编辑器中打开该图像。</value>
+    <value>无法启动 "{0}"。请检查设置中选择的程序。</value>
+  </data>
+  <data name="SYSTEM_EDIT_EXTERNAL_ERROR_TITLE" xml:space="preserve">
+    <value>无法打开编辑器</value>
   </data>
   <data name="SETTINGS_FIELD_EDITOR" xml:space="preserve">
     <value>外部编辑器</value>

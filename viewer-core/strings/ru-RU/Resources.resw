@@ -250,7 +250,10 @@
     <value>Открыть во внешнем редакторе</value>
   </data>
   <data name="SYSTEM_EDIT_EXTERNAL_ERROR" xml:space="preserve">
-    <value>Не удалось открыть изображение в редакторе.</value>
+    <value>Не удалось запустить "{0}". Проверьте программу, выбранную в параметрах.</value>
+  </data>
+  <data name="SYSTEM_EDIT_EXTERNAL_ERROR_TITLE" xml:space="preserve">
+    <value>Не удается открыть редактор</value>
   </data>
   <data name="SETTINGS_FIELD_EDITOR" xml:space="preserve">
     <value>Внешний редактор</value>

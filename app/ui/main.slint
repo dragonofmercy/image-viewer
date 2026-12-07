@@ -90,6 +90,9 @@ export component MainWindow inherits Window {
     // `ShowErrorAsync`, driven by controller.rs.
     in-out property <bool> error-open;
     in property <string> error-message;
+    in property <string> error-title;
+    in property <string> error-action-text;
+    callback error-action();
     // Settings and About, opened by options.rs.
     in-out property <bool> settings-open;
     in-out property <bool> about-open;
@@ -397,6 +400,11 @@ export component MainWindow inherits Window {
         error-dialog := ErrorDialog {
             open <=> root.error-open;
             message: root.error-message;
+            title: root.error-title;
+            action-text: root.error-action-text;
+            action => {
+                root.error-action();
+            }
         }
         settings-dialog := SettingsDialog {
             open <=> root.settings-open;

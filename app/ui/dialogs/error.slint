@@ -1,23 +1,31 @@
 import { Theme } from "../theme.slint";
 import { Tr } from "../tr.slint";
 import { Button } from "../widgets/button.slint";
+import { DialogTitle } from "../widgets/dialog-title.slint";
 import { ContentDialog } from "content-dialog.slint";
 
-// `ShowErrorAsync`: a message and a single close button (SYSTEM_OK).
+// `ShowErrorAsync`: a message and a close button (SYSTEM_OK); optionally a title and a second button that runs `action` (2.x only).
 export component ErrorDialog inherits ContentDialog {
+    in property <string> title;
     in property <string> message;
+    in property <string> action-text;
+    callback action();
     close-on-enter: true;
 
     // ContentDialogContentPadding, as the other 1.x dialogs.
     VerticalLayout {
         padding: 24px;
+        spacing: 12px;
+        if root.title != "": DialogTitle {
+            text: root.title;
+        }
         Text {
             text: root.message;
             wrap: word-wrap;
             color: Theme.text-primary;
         }
     }
-    // WinUI command area: the close button alone takes the right half. Placed by hand so its width never feeds the card width.
+    // WinUI command area: the close button takes the right half, the action button the left one. Placed by hand so its width never feeds the card width.
     Rectangle {
         height: 32px + 2 * 24px;
         background: Theme.app-bar-background;
@@ -34,6 +42,17 @@ export component ErrorDialog inherits ContentDialog {
             text: Tr.t("SYSTEM_OK");
             clicked => {
                 root.close();
+            }
+        }
+        if root.action-text != "": Button {
+            x: 24px;
+            y: 24px;
+            width: parent.width / 2 - 4px - 24px;
+            height: 32px;
+            text: root.action-text;
+            clicked => {
+                root.close();
+                root.action();
             }
         }
     }

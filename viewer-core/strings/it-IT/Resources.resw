@@ -250,7 +250,10 @@
     <value>Apri nell'editor esterno</value>
   </data>
   <data name="SYSTEM_EDIT_EXTERNAL_ERROR" xml:space="preserve">
-    <value>Impossibile aprire l'immagine nell'editor.</value>
+    <value>Impossibile avviare "{0}". Controlla il programma scelto nelle impostazioni.</value>
+  </data>
+  <data name="SYSTEM_EDIT_EXTERNAL_ERROR_TITLE" xml:space="preserve">
+    <value>Impossibile aprire l'editor</value>
   </data>
   <data name="SETTINGS_FIELD_EDITOR" xml:space="preserve">
     <value>Editor esterno</value>
