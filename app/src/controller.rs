@@ -74,6 +74,8 @@ pub struct Controller {
     cache: RefCell<PictureCache>,
     /// Stamp of the shown file when its decode started; None when the picture no longer matches a file as decoded (after a save).
     stamp: Cell<Option<Stamp>>,
+    /// What the shown file looked like when last read or written by us; unlike `stamp` it survives a save, which only voids the cache use.
+    disk_stamp: Cell<Option<Stamp>>,
     /// Direction of the last navigation: the preload goes the same way.
     backward: Cell<bool>,
     saver: Saver,
@@ -99,6 +101,7 @@ impl Controller {
             preloading: RefCell::new(None),
             cache: RefCell::default(),
             stamp: Cell::new(None),
+            disk_stamp: Cell::new(None),
             backward: Cell::new(false),
             saver: Saver::new(),
             close_pending: Cell::new(false),
@@ -311,6 +314,7 @@ impl Controller {
         let cached = self.cache.borrow_mut().swap(left, &path, on_disk);
         if let Some((picture, stamp)) = cached {
             self.stamp.set(Some(stamp));
+            self.disk_stamp.set(Some(stamp));
             self.finished(generation, Ok(picture), Duration::ZERO, requested);
             return true;
         }
@@ -319,9 +323,11 @@ impl Controller {
         let preloading = self.preloading.borrow().as_ref().filter(|p| p.0 == path).map(|p| p.1);
         if let Some(stamp) = preloading {
             self.stamp.set(Some(stamp));
+            self.disk_stamp.set(Some(stamp));
             return true;
         }
         self.stamp.set(on_disk);
+        self.disk_stamp.set(on_disk);
         self.loader.request(Source::Path(path), generation, move |generation, result, decode| {
             if let Some(c) = current() {
                 c.finished(generation, result, decode, requested);
@@ -373,6 +379,7 @@ impl Controller {
         match (waiting, result) {
             (Some(generation), result) => {
                 self.stamp.set(Some(stamp));
+                self.disk_stamp.set(Some(stamp));
                 self.finished(generation, result, Duration::ZERO, None);
             }
             (None, Ok(picture)) if !current => self.cache.borrow_mut().put(path, stamp, picture),
@@ -513,7 +520,7 @@ impl Controller {
             let doc = self.doc.borrow();
             (doc.inputs(), doc.path.clone())
         };
-        if let Some(path) = path.filter(|p| ui_state::reload_needed(&inputs, self.stamp.get(), stamp(p))) {
+        if let Some(path) = path.filter(|p| ui_state::reload_needed(&inputs, self.disk_stamp.get(), stamp(p))) {
             self.load(&path);
         }
     }
@@ -737,7 +744,11 @@ impl Controller {
         self.doc.borrow_mut().finish_save(picture, ok, adopt);
         match result {
             // The file was rewritten (lossy formats differ from the pixels held): this picture is not kept on leaving.
-            Ok(()) => self.stamp.set(None),
+            Ok(()) => {
+                self.stamp.set(None);
+                let path = self.doc.borrow().path.clone();
+                self.disk_stamp.set(path.as_deref().and_then(stamp));
+            }
             Err(e) => eprintln!("cannot save the image: {e}"),
         }
         self.refresh_ui();

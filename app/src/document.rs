@@ -168,6 +168,7 @@ impl Document {
         let picture = self.picture.as_ref();
         Inputs {
             loaded: picture.is_some(),
+            errored: self.error.is_some(),
             loading: self.loading,
             saving: self.saving,
             cropping: self.crop.is_some(),

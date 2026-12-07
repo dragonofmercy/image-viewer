@@ -5,6 +5,8 @@ use crate::document::Stamp;
 #[derive(Debug, Clone, Default)]
 pub struct Inputs {
     pub loaded: bool,
+    /// The last load failed (the error panel shows): a later fix of the file can still be reloaded.
+    pub errored: bool,
     pub loading: bool,
     pub saving: bool,
     pub cropping: bool,
@@ -31,7 +33,7 @@ pub struct Flags {
 
 /// The shown file changed on disk (an external editor saved it) and nothing of ours is at stake: it can be decoded again.
 pub fn reload_needed(i: &Inputs, shown: Option<Stamp>, on_disk: Option<Stamp>) -> bool {
-    i.loaded && !i.loading && !i.saving && !i.cropping && !i.modified && i.has_path && on_disk.is_some() && shown.is_some() && on_disk != shown
+    (i.loaded || i.errored) && !i.loading && !i.saving && !i.cropping && !i.modified && i.has_path && on_disk.is_some() && shown.is_some() && on_disk != shown
 }
 
 /// The open cropper owns the whole surface: while it is up every image command is off. A running save turns them off too.
@@ -109,6 +111,10 @@ mod tests {
         ] {
             assert!(!reload_needed(&i, at(1), at(2)));
         }
+        // A half-written file failed to decode: the finished write must retry it.
+        let errored = Inputs { loaded: false, errored: true, ..file() };
+        assert!(reload_needed(&errored, at(1), at(2)));
+        assert!(!reload_needed(&errored, at(1), at(1)));
     }
 
     fn file() -> Inputs {
