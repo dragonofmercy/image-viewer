@@ -8,7 +8,7 @@ import { Slider } from "../widgets/slider.slint";
 import { ToggleSwitch } from "../widgets/toggle-switch.slint";
 import { SettingsCard, SettingsGroup } from "../widgets/settings-card.slint";
 import { ContentDialog } from "content-dialog.slint";
-import { ScrollView } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 
 // Values and changes of the Settings dialog, filled and handled by options.rs. Every change is written at once.
 export global SettingsState {
@@ -21,10 +21,10 @@ export global SettingsState {
     in-out property <int> webp-quality;
     // Also read by the image view, so it is set at startup, not when the dialog opens.
     in-out property <bool> checkerboard;
-    in property <string> editor-name;
-    in property <bool> editor-set;
+    // The editor program as typed; empty means Paint.
+    in-out property <string> editor;
+    callback editor-edited(string);
     callback editor-browse();
-    callback editor-reset();
     callback language-chosen(int);
     callback theme-chosen(int);
     callback backdrop-chosen(int);
@@ -130,25 +130,19 @@ export component SettingsDialog inherits ContentDialog {
                         HorizontalLayout {
                             spacing: 8px;
                             alignment: end;
-                            Text {
-                                text: SettingsState.editor-name;
-                                color: Theme.text-secondary;
-                                overflow: elide;
-                                vertical-alignment: center;
-                                max-width: 160px;
+                            LineEdit {
+                                width: 240px;
+                                placeholder-text: "mspaint.exe";
+                                text <=> SettingsState.editor;
+                                accessible-label: Tr.t("SETTINGS_FIELD_EDITOR");
+                                edited(text) => {
+                                    SettingsState.editor-edited(text);
+                                }
                             }
                             Button {
                                 text: Tr.t("SETTINGS_FIELD_EDITOR_BROWSE");
                                 clicked => {
                                     SettingsState.editor-browse();
-                                }
-                            }
-                            if SettingsState.editor-set: IconButton {
-                                glyph: "\u{E894}";
-                                accessible-label: Tr.t("SETTINGS_FIELD_EDITOR_RESET");
-                                tooltip: Tr.t("SETTINGS_FIELD_EDITOR_RESET");
-                                clicked => {
-                                    SettingsState.editor-reset();
                                 }
                             }
                         }

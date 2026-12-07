@@ -1,11 +1,9 @@
 import { Theme } from "../theme.slint";
 import { Icon } from "icon.slint";
-import { TipArea } from "tooltip.slint";
 
 // Borderless 44px glyph button with the subtle fill: the close and back buttons of the dialog and pane headings.
 export component IconButton inherits Rectangle {
     in property <string> glyph;
-    in property <string> tooltip;
     callback clicked;
 
     width: 44px;
@@ -20,8 +18,7 @@ export component IconButton inherits Rectangle {
         tint: Theme.text-primary;
     }
 
-    touch := TipArea {
-        tooltip: root.tooltip;
+    touch := TouchArea {
         mouse-cursor: MouseCursor.pointer;
         clicked => {
             root.clicked();

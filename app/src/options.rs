@@ -6,7 +6,6 @@ use crate::win::locale::format_file_time;
 use crate::{AboutState, Commands, MainWindow, SettingsState, Tr, choose_backdrop, choose_theme};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
-use std::path::Path;
 use std::rc::Rc;
 use viewer_core::culture::{AVAILABLE_LANGUAGES, Strings, index_of, native_name, resolve_language};
 use viewer_core::format::uc_first;
@@ -32,23 +31,6 @@ fn index_of_language(tag: &str) -> usize {
 /// Unknown values read as manual, the last entry.
 fn index_of_interval(value: &str) -> usize {
     UPDATE_INTERVALS.iter().position(|v| *v == value).unwrap_or(UPDATE_INTERVALS.len() - 1)
-}
-
-/// What the editor card shows: the editor's file name, or `default_text` when none is set.
-fn editor_label(path: &str, default_text: &str) -> String {
-    if path.is_empty() {
-        default_text.to_string()
-    } else {
-        Path::new(path).file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
-    }
-}
-
-/// Fills the editor card (name and reset visibility) from the stored setting.
-fn refresh_editor(ui: &MainWindow, strings: &Strings) {
-    let editor = Settings::app().external_editor();
-    let state = ui.global::<SettingsState>();
-    state.set_editor_name(editor_label(&editor, &strings.get("SETTINGS_FIELD_EDITOR_DEFAULT")).into());
-    state.set_editor_set(!editor.is_empty());
 }
 
 /// Labels of the language dropdown in the current language.
@@ -87,7 +69,7 @@ pub fn install(ui: &MainWindow, strings: &Rc<RefCell<Strings>>, updates: &Rc<Upd
         state.set_interval_index(index_of_interval(&stored.update_interval()) as i32);
         state.set_jpeg_quality(i32::from(stored.jpeg_quality()));
         state.set_webp_quality(i32::from(stored.webp_quality()));
-        refresh_editor(&ui, &s.borrow());
+        state.set_editor(stored.external_editor().into());
         ui.set_settings_open(true);
     });
     let weak = ui.as_weak();
@@ -105,7 +87,6 @@ pub fn install(ui: &MainWindow, strings: &Rc<RefCell<Strings>>, updates: &Rc<Upd
             let tr = ui.global::<Tr>();
             tr.set_revision(tr.get_revision().wrapping_add(1));
             ui.global::<SettingsState>().set_language_labels(language_labels(&s.borrow()));
-            refresh_editor(&ui, &s.borrow());
             language_changed();
         });
     });
@@ -125,8 +106,8 @@ pub fn install(ui: &MainWindow, strings: &Rc<RefCell<Strings>>, updates: &Rc<Upd
     state.on_jpeg_quality_edited(|v| save("JPEG quality", Settings::app().set_jpeg_quality(v.clamp(1, 100) as u8)));
     state.on_checkerboard_toggled(|on| save("checkerboard", Settings::app().set_checkerboard(on)));
     state.on_webp_quality_edited(|v| save("WebP quality", Settings::app().set_webp_quality(v.clamp(1, 100) as u8)));
+    state.on_editor_edited(|text| save("external editor", Settings::app().set_external_editor(text.trim())));
     let weak = ui.as_weak();
-    let s = strings.clone();
     let busy = Cell::new(false);
     state.on_editor_browse(move || {
         // The file dialog pumps messages: do not re-enter.
@@ -137,18 +118,11 @@ pub fn install(ui: &MainWindow, strings: &Rc<RefCell<Strings>>, updates: &Rc<Upd
             && let Some(hwnd) = crate::frame::hwnd_of(ui.window())
             && let Some(path) = crate::win::dialogs::pick_open(hwnd, &[".exe"])
         {
-            save("external editor", Settings::app().set_external_editor(&path.to_string_lossy()));
-            refresh_editor(&ui, &s.borrow());
+            let path = path.to_string_lossy();
+            save("external editor", Settings::app().set_external_editor(&path));
+            ui.global::<SettingsState>().set_editor(path.as_ref().into());
         }
         busy.set(false);
-    });
-    let weak = ui.as_weak();
-    let s = strings.clone();
-    state.on_editor_reset(move || {
-        save("external editor", Settings::app().set_external_editor(""));
-        if let Some(ui) = weak.upgrade() {
-            refresh_editor(&ui, &s.borrow());
-        }
     });
 
     let weak = ui.as_weak();
@@ -248,12 +222,6 @@ mod tests {
         assert_eq!(index_of_language("en-US"), 1);
         assert_eq!(index_of_language("FR-fr"), 2);
         assert_eq!(index_of_language("ru-RU"), 8);
-    }
-
-    #[test]
-    fn editor_label_is_the_file_name_or_the_default_text() {
-        assert_eq!(editor_label("", "Windows default"), "Windows default");
-        assert_eq!(editor_label(r"C:\Program Files\GIMP 2\bin\gimp-2.10.exe", "Windows default"), "gimp-2.10.exe");
     }
 
     #[test]

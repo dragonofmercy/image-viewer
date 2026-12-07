@@ -255,13 +255,7 @@
   <data name="SETTINGS_FIELD_EDITOR" xml:space="preserve">
     <value>Externer Editor</value>
   </data>
-  <data name="SETTINGS_FIELD_EDITOR_DEFAULT" xml:space="preserve">
-    <value>Windows-Standard</value>
-  </data>
   <data name="SETTINGS_FIELD_EDITOR_BROWSE" xml:space="preserve">
     <value>Durchsuchen...</value>
-  </data>
-  <data name="SETTINGS_FIELD_EDITOR_RESET" xml:space="preserve">
-    <value>Windows-Standard verwenden</value>
   </data>
 </root>
