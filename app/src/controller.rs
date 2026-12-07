@@ -140,6 +140,7 @@ impl Controller {
         commands.on_toggle_fullscreen(bind(c, Self::toggle_fullscreen));
         commands.on_crop(bind(c, Self::start_crop));
         ui.on_dialog_closed(deferred(c, Self::dialog_closed));
+        ui.on_window_activated(bind(c, Self::reload_if_changed));
         ui.on_crop_reset(bind(c, Self::crop_reset));
         ui.on_crop_apply(bind(c, Self::crop_apply));
         ui.on_crop_cancel(bind(c, Self::crop_cancel));
@@ -500,6 +501,20 @@ impl Controller {
         let Some(path) = path.filter(|_| allowed && !self.dialog_open()) else { return };
         if !shell::edit(&path, &Settings::app().external_editor()) {
             self.show_error("SYSTEM_EDIT_EXTERNAL_ERROR");
+        }
+    }
+
+    /// The window was activated: decode the shown file again when it changed on disk meanwhile.
+    fn reload_if_changed(&self) {
+        if self.dialog_open() || self.modal.get() {
+            return;
+        }
+        let (inputs, path) = {
+            let doc = self.doc.borrow();
+            (doc.inputs(), doc.path.clone())
+        };
+        if let Some(path) = path.filter(|p| ui_state::reload_needed(&inputs, self.stamp.get(), stamp(p))) {
+            self.load(&path);
         }
     }
 

@@ -1,5 +1,7 @@
 //! Pure decision logic for command availability and the title prefix (`Context.UpdateButtonsAccessiblity` in 1.x).
 
+use crate::document::Stamp;
+
 #[derive(Debug, Clone, Default)]
 pub struct Inputs {
     pub loaded: bool,
@@ -25,6 +27,11 @@ pub struct Flags {
     pub navigate: bool,
     pub icon_strip: bool,
     pub edit_external: bool,
+}
+
+/// The shown file changed on disk (an external editor saved it) and nothing of ours is at stake: it can be decoded again.
+pub fn reload_needed(i: &Inputs, shown: Option<Stamp>, on_disk: Option<Stamp>) -> bool {
+    i.loaded && !i.loading && !i.saving && !i.cropping && !i.modified && i.has_path && on_disk.is_some() && shown.is_some() && on_disk != shown
 }
 
 /// The open cropper owns the whole surface: while it is up every image command is off. A running save turns them off too.
@@ -80,6 +87,29 @@ pub fn escape_target(cropping: bool, info_open: bool, fullscreen: bool) -> Targe
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, SystemTime};
+
+    fn at(n: u64) -> Option<Stamp> {
+        Some((n, SystemTime::UNIX_EPOCH + Duration::from_secs(n)))
+    }
+
+    #[test]
+    fn reload_needed_rules() {
+        assert!(reload_needed(&file(), at(1), at(2)));
+        assert!(!reload_needed(&file(), at(1), at(1)));
+        assert!(!reload_needed(&file(), at(1), None));
+        assert!(!reload_needed(&file(), None, at(2)));
+        for i in [
+            Inputs { modified: true, ..file() },
+            Inputs { loading: true, ..file() },
+            Inputs { saving: true, ..file() },
+            Inputs { cropping: true, ..file() },
+            Inputs { has_path: false, ..file() },
+            Inputs { loaded: false, ..file() },
+        ] {
+            assert!(!reload_needed(&i, at(1), at(2)));
+        }
+    }
 
     fn file() -> Inputs {
         Inputs {
