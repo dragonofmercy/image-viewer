@@ -28,7 +28,7 @@ pub enum EditTarget {
     Verb,
 }
 
-/// The configured editor when it is set and `exists`, else the shell "edit" verb.
+/// The configured editor when it is set and `is_file` (a folder is not an editor), else the shell "edit" verb.
 pub fn edit_target(editor: &str, exists: impl Fn(&Path) -> bool) -> EditTarget {
     let editor = editor.trim();
     if !editor.is_empty() && exists(Path::new(editor)) { EditTarget::Editor(PathBuf::from(editor)) } else { EditTarget::Verb }
@@ -40,7 +40,7 @@ fn launch(verb: PCWSTR, file: &HSTRING, params: PCWSTR, dir: PCWSTR) -> bool {
 
 /// Opens `file` in the external editor `editor` (2.x only); falls back to the "edit" verb when it is unset, missing or fails to start.
 pub fn edit(file: &Path, editor: &str) -> bool {
-    if let EditTarget::Editor(exe) = edit_target(editor, Path::exists) {
+    if let EditTarget::Editor(exe) = edit_target(editor, Path::is_file) {
         let params = HSTRING::from(format!("\"{}\"", file.display()));
         let dir = file.parent().map(|d| HSTRING::from(d.as_os_str()));
         let dir = dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr()));
