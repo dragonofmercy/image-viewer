@@ -26,6 +26,7 @@ Image extensions supported: jpg, jpeg, bmp, png, gif, tif, tiff, tga, ico, webp,
 - EXIF data and color profile kept when saving as JPEG, PNG or WebP
 - Copy and paste images through the clipboard, or drop a file on the window to open it
 - Print, delete to the recycle bin, and a file information panel with the shooting details of photos (camera, lens, settings, date taken, location on a map)
+- Open the image in an external editor of your choice (Paint by default), and see it reloaded when the file changes on disk
 - Light and dark themes, optional checkerboard behind transparent images
 - Available in English, French, German, Spanish, Italian, Portuguese (Brazil), Russian and Simplified Chinese
 - Added to the Windows "Open with" menu without changing your default apps
