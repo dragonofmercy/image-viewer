@@ -29,9 +29,9 @@ pub enum EditTarget {
 }
 
 /// The configured editor when it is set and `is_file` (a folder is not an editor), else the shell "edit" verb.
-pub fn edit_target(editor: &str, exists: impl Fn(&Path) -> bool) -> EditTarget {
+pub fn edit_target(editor: &str, is_file: impl Fn(&Path) -> bool) -> EditTarget {
     let editor = editor.trim();
-    if !editor.is_empty() && exists(Path::new(editor)) { EditTarget::Editor(PathBuf::from(editor)) } else { EditTarget::Verb }
+    if !editor.is_empty() && is_file(Path::new(editor)) { EditTarget::Editor(PathBuf::from(editor)) } else { EditTarget::Verb }
 }
 
 fn launch(verb: PCWSTR, file: &HSTRING, params: PCWSTR, dir: PCWSTR) -> bool {
@@ -79,7 +79,7 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn edit_target_uses_an_existing_editor_else_the_verb() {
+    fn edit_target_uses_an_editor_file_else_the_verb() {
         assert_eq!(edit_target("", |_| true), EditTarget::Verb);
         assert_eq!(edit_target("   ", |_| true), EditTarget::Verb);
         assert_eq!(edit_target(r"C:\Program Files\Ed\ed.exe", |_| true), EditTarget::Editor(PathBuf::from(r"C:\Program Files\Ed\ed.exe")));

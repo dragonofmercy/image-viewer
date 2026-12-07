@@ -105,6 +105,7 @@ pub fn install(ui: &MainWindow, strings: &Rc<RefCell<Strings>>, updates: &Rc<Upd
             let tr = ui.global::<Tr>();
             tr.set_revision(tr.get_revision().wrapping_add(1));
             ui.global::<SettingsState>().set_language_labels(language_labels(&s.borrow()));
+            refresh_editor(&ui, &s.borrow());
             language_changed();
         });
     });

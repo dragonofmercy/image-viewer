@@ -256,7 +256,7 @@
     <value>Éditeur externe</value>
   </data>
   <data name="SETTINGS_FIELD_EDITOR_DEFAULT" xml:space="preserve">
-    <value>Défaut de Windows</value>
+    <value>Éditeur par défaut de Windows</value>
   </data>
   <data name="SETTINGS_FIELD_EDITOR_BROWSE" xml:space="preserve">
     <value>Parcourir...</value>

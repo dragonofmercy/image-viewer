@@ -146,6 +146,7 @@ export component SettingsDialog inherits ContentDialog {
                             if SettingsState.editor-set: IconButton {
                                 glyph: "\u{E894}";
                                 accessible-label: Tr.t("SETTINGS_FIELD_EDITOR_RESET");
+                                tooltip: Tr.t("SETTINGS_FIELD_EDITOR_RESET");
                                 clicked => {
                                     SettingsState.editor-reset();
                                 }
