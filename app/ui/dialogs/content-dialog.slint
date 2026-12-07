@@ -34,8 +34,11 @@ export component ContentDialog inherits Rectangle {
     Rectangle {
         background: Theme.smoke;
     }
-    // Swallows pointer and wheel events over the content and the footer.
+    // Swallows pointer and wheel events over the content and the footer. A click outside a control takes the focus back from a text field.
     TouchArea {
+        clicked => {
+            keys.focus();
+        }
         scroll-event(event) => {
             EventResult.accept
         }
@@ -77,8 +80,12 @@ export component ContentDialog inherits Rectangle {
             border-color: Theme.dialog-stroke;
             border-radius: Theme.overlay-radius;
             clip: true;
-            // Clicks on the card do not fall through to the smoke.
-            TouchArea { }
+            // Clicks on the card do not fall through to the smoke; one outside a control takes the focus back from a text field.
+            TouchArea {
+                clicked => {
+                    keys.focus();
+                }
+            }
             content := VerticalLayout {
                 @children
             }
