@@ -108,6 +108,17 @@ fn round_trip_every_value() {
 }
 
 #[test]
+fn external_editor_round_trip() {
+    let sb = Sandbox::new();
+    let s = sb.settings();
+    assert_eq!(s.external_editor(), "");
+    s.set_external_editor(r"C:\Program Files\Editor\edit.exe").unwrap();
+    assert_eq!(s.external_editor(), r"C:\Program Files\Editor\edit.exe");
+    s.set_external_editor("").unwrap();
+    assert_eq!(s.external_editor(), "");
+}
+
+#[test]
 fn settings_clone_targets_the_same_key() {
     let sb = Sandbox::new();
     let s = sb.settings();

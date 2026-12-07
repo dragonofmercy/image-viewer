@@ -242,6 +242,15 @@ impl Settings {
     pub fn set_checkerboard(&self, v: bool) -> std::io::Result<()> {
         self.write_dword("Checkerboard", u32::from(v))
     }
+
+    /// Path of the external editor (2.x only; empty means the Windows edit verb).
+    pub fn external_editor(&self) -> String {
+        self.string("ExternalEditor")
+    }
+
+    pub fn set_external_editor(&self, v: &str) -> std::io::Result<()> {
+        self.write_str("ExternalEditor", v)
+    }
 }
 
 /// Port of `UpdateService.CheckUpdate`: "day" = +1 day, "week" = +7 days, any other non-empty value = +1 calendar month, "" = manual only.
