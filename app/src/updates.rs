@@ -129,7 +129,8 @@ impl Backend for Velopack {
     fn apply(&self) -> Result<(), String> {
         let um = install::installed().ok_or_else(|| "not installed".to_string())?;
         let asset = um.get_update_pending_restart().ok_or_else(|| "nothing to apply".to_string())?;
-        um.wait_exit_then_apply_updates(&asset, false, true, Vec::<String>::new()).map_err(message_of)
+        // Silent: no Update.exe progress window; the app restarts on its own once applied.
+        um.wait_exit_then_apply_updates(&asset, true, true, Vec::<String>::new()).map_err(message_of)
     }
 }
 
