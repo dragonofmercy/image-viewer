@@ -8,6 +8,13 @@ exclude = ["patches"]
 edition = "2024"
 version = "2.5.0"
 
+# Full debug info of the dependencies bloated target\ to ~100 GB
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
