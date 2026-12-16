@@ -6,7 +6,7 @@
 .DESCRIPTION
     Cleans previous output, runs cargo build --release, stages the exe and the
     native DLLs in publish\, then runs vpk pack to produce Setup.exe, the portable
-    zip and the .nupkg inside the Releases\ folder.
+    zip, a standalone zip without the Velopack stub and the .nupkg inside the Releases\ folder.
 
     The package version is read from [workspace.package] version in Cargo.toml,
     so it stays in sync with the binary. Bump it before running this script.
@@ -75,6 +75,10 @@ try {
         --delta None `
         --aumid velopack.Dragon.ImageViewer
     if ($LASTEXITCODE -ne 0) { throw "vpk pack failed (exit $LASTEXITCODE)" }
+
+    # Loose copy without the Velopack stub, which Defender flags on reputation (issue #7); it runs without updates.
+    Write-Host '==> Standalone zip' -ForegroundColor Yellow
+    Compress-Archive -Path 'publish\*' -DestinationPath 'Releases\Dragon.ImageViewer-win-Standalone.zip'
 
     # On failure the throw above skips this, so publish\ stays in place for inspection.
     Write-Host '==> Cleaning publish\ (pack succeeded)' -ForegroundColor Yellow
