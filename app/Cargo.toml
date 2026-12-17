@@ -16,6 +16,10 @@ viewer-core = { path = "../viewer-core" }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 velopack = "=1.2.161"
 winreg = "0.56.0"
+minisign-verify = "0.3.2"
+base64 = "0.23.1"
+serde_json = "1.0.157"
+ureq = "3"
 
 [dev-dependencies]
 tempfile = "3.27.0"
