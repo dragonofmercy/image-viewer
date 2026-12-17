@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use viewer_core::settings::Settings;
 
@@ -65,7 +66,7 @@ trait Backend: Send + Sync {
 
 /// `IMAGEVIEWER_UPDATE_FEED` points at a folder holding `latest.json` and the setup, to test an update without GitHub.
 enum Source {
-    Web,
+    Web(ureq::Agent),
     Folder(PathBuf),
 }
 
@@ -81,7 +82,10 @@ fn network_message(e: &ureq::Error) -> String {
 impl Source {
     fn latest_json(&self) -> Result<String, String> {
         match self {
-            Source::Web => ureq::get(feed::FEED_URL).call().and_then(|r| r.into_body().read_to_string()).map_err(|e| network_message(&e)),
+            Source::Web(agent) => {
+                let request = agent.get(feed::FEED_URL).config().timeout_global(Some(Duration::from_secs(30))).build();
+                request.call().and_then(|r| r.into_body().read_to_string()).map_err(|e| network_message(&e))
+            }
             Source::Folder(dir) => std::fs::read_to_string(dir.join("latest.json")).map_err(|e| e.to_string()),
         }
     }
@@ -89,8 +93,8 @@ impl Source {
     /// The setup at `url` as a reader, with its length when known.
     fn open(&self, url: &str) -> Result<(Box<dyn Read>, Option<u64>), String> {
         match self {
-            Source::Web => {
-                let response = ureq::get(url).call().map_err(|e| network_message(&e))?;
+            Source::Web(agent) => {
+                let response = agent.get(url).call().map_err(|e| network_message(&e))?;
                 let length = response.body().content_length();
                 Ok((Box::new(response.into_body().into_reader()), length))
             }
@@ -101,6 +105,12 @@ impl Source {
             }
         }
     }
+}
+
+/// ureq has no timeout by default; a per-read limit ends a stalled download without capping a slow but progressing one.
+fn web_agent() -> ureq::Agent {
+    let ten = Some(Duration::from_secs(10));
+    ureq::Agent::config_builder().timeout_resolve(ten).timeout_connect(ten).timeout_per_read(Some(Duration::from_secs(30))).build().into()
 }
 
 /// Version of `name` when it is exactly a setup file name.
@@ -147,7 +157,7 @@ const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 impl Feed {
     fn new() -> Self {
         let local = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
-        let source = std::env::var_os("IMAGEVIEWER_UPDATE_FEED").filter(|v| !v.is_empty()).map_or(Source::Web, |dir| Source::Folder(dir.into()));
+        let source = std::env::var_os("IMAGEVIEWER_UPDATE_FEED").filter(|v| !v.is_empty()).map_or_else(|| Source::Web(web_agent()), |dir| Source::Folder(dir.into()));
         Self {
             cache: local.join("Image Viewer").join("updates"),
             source,
@@ -172,7 +182,7 @@ impl Feed {
                 Ok(n) => n,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 // On the web a read failure is the connection dropping: silent, like the other network failures.
-                Err(e) => return Err(if matches!(self.source, Source::Web) { String::new() } else { e.to_string() }),
+                Err(e) => return Err(if matches!(self.source, Source::Web(_)) { String::new() } else { e.to_string() }),
             };
             if n == 0 {
                 break;
@@ -583,6 +593,16 @@ mod tests {
             }),
             quiet,
         }
+    }
+
+    #[test]
+    fn web_agent_times_out_stalls_but_not_slow_downloads() {
+        let config = web_agent().config().clone();
+        let t = config.timeouts();
+        assert_eq!((t.resolve, t.connect), (Some(Duration::from_secs(10)), Some(Duration::from_secs(10))));
+        assert_eq!(config.timeout_per_read(), Some(Duration::from_secs(30)));
+        // A total budget would cut a large setup on a slow line.
+        assert_eq!((t.global, t.per_call, t.recv_body), (None, None, None));
     }
 
     #[test]
