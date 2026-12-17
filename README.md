@@ -48,7 +48,7 @@ The runnable exe is `target\release\ImageViewer.exe`. The DLLs from `native\` mu
 1. Download `Setup.exe` from the [latest release](https://github.com/dragonofmercy/image-viewer/releases).
 2. Run `Setup.exe`. Windows SmartScreen will warn that the file is not signed - click **More info** then **Run anyway**.
 3. The installer is silent (no wizard). It places the app in `%LOCALAPPDATA%\Dragon.ImageViewer\`, adds a Start Menu shortcut, and launches the app when done.
-4. The app checks for updates and shows a notification when a new version is available. Download and install it from the notification, or with the **Check for updates** button in the About dialog.
+4. The app checks for updates and shows a notification when a new version is available. Download and install it from the notification, or with the **Check for updates** button in the About dialog. The update is a signed setup that is verified before it runs. It installs to `%LOCALAPPDATA%\Programs\Image Viewer\` and replaces an older copy installed by the `Setup.exe` above.
 
 A portable zip is also published with each release. To uninstall, use **Settings > Apps > Installed apps > Image Viewer > Uninstall**.
 
