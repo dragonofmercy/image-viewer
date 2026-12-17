@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Cleans previous output, runs cargo build --release, stages the exe and the
-    native DLLs in publish\, then writes a standalone zip into the Releases\ folder.
+    native DLLs in publish\, then writes the portable zip into the Releases\ folder.
 
     The package version is read from [workspace.package] version in Cargo.toml,
     so it stays in sync with the binary. Bump it before running this script.
@@ -58,9 +58,9 @@ try {
     foreach ($dll in 'libheif.dll', 'jxl.dll', 'jxl_threads.dll', 'jxl_cms.dll', 'brotlicommon.dll', 'brotlidec.dll', 'brotlienc.dll') { if (-not (Test-Path "publish\$dll")) { throw "$dll is missing from publish\" } }
 
     # Loose copy that runs without installing or updating.
-    Write-Host '==> Standalone zip' -ForegroundColor Yellow
+    Write-Host '==> Portable zip' -ForegroundColor Yellow
     New-Item -ItemType Directory -Path 'Releases' | Out-Null
-    Compress-Archive -Path 'publish\*' -DestinationPath 'Releases\Dragon.ImageViewer-win-Standalone.zip'
+    Compress-Archive -Path 'publish\*' -DestinationPath "Releases\ImageViewer-$Version-portable.zip"
 
     $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
     if (-not $makensis) { $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }

@@ -50,7 +50,7 @@ The runnable exe is `target\release\ImageViewer.exe`. The DLLs from `native\` mu
 3. The installer puts the app in `%LOCALAPPDATA%\Programs\Image Viewer\`, adds a Start Menu shortcut and launches the app when done. It replaces an older copy installed with the previous `Setup.exe` and keeps your settings.
 4. The app checks for updates and shows a notification when a new version is available. Download and install it from the notification, or with the **Check for updates** button in the About dialog. The update is a signed setup that is verified before it runs.
 
-A portable zip (`Standalone.zip`) is also published with each release: unzip it anywhere and run it, without updates or file associations. To uninstall, use **Settings > Apps > Installed apps > Image Viewer > Uninstall**.
+A portable zip (`ImageViewer-X.Y.Z-portable.zip`) is also published with each release: unzip it anywhere and run it, without updates or file associations. To uninstall, use **Settings > Apps > Installed apps > Image Viewer > Uninstall**.
 
 ## Credits
 
