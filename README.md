@@ -45,12 +45,12 @@ The runnable exe is `target\release\ImageViewer.exe`. The DLLs from `native\` mu
 
 **Requirements**: Windows 10 1809 or later (x64). The app is self-contained, nothing to install first.
 
-1. Download `Setup.exe` from the [latest release](https://github.com/dragonofmercy/image-viewer/releases).
-2. Run `Setup.exe`. Windows SmartScreen will warn that the file is not signed - click **More info** then **Run anyway**.
-3. The installer is silent (no wizard). It places the app in `%LOCALAPPDATA%\Dragon.ImageViewer\`, adds a Start Menu shortcut, and launches the app when done.
-4. The app checks for updates and shows a notification when a new version is available. Download and install it from the notification, or with the **Check for updates** button in the About dialog. The update is a signed setup that is verified before it runs. It installs to `%LOCALAPPDATA%\Programs\Image Viewer\` and replaces an older copy installed by the `Setup.exe` above.
+1. Download `ImageViewer-X.Y.Z-setup.exe` from the [latest release](https://github.com/dragonofmercy/image-viewer/releases).
+2. Run it. Windows SmartScreen will warn that the file is not signed - click **More info** then **Run anyway**.
+3. The installer puts the app in `%LOCALAPPDATA%\Programs\Image Viewer\`, adds a Start Menu shortcut and launches the app when done. It replaces an older copy installed with the previous `Setup.exe` and keeps your settings.
+4. The app checks for updates and shows a notification when a new version is available. Download and install it from the notification, or with the **Check for updates** button in the About dialog. The update is a signed setup that is verified before it runs.
 
-A portable zip is also published with each release. To uninstall, use **Settings > Apps > Installed apps > Image Viewer > Uninstall**.
+A portable zip (`Standalone.zip`) is also published with each release: unzip it anywhere and run it, without updates or file associations. To uninstall, use **Settings > Apps > Installed apps > Image Viewer > Uninstall**.
 
 ## Credits
 
@@ -62,7 +62,7 @@ This project stands on the shoulders of these open-source libraries:
 - [resvg](https://github.com/linebender/resvg) - SVG rendering
 - [libheif](https://github.com/strukturag/libheif) - HEIC, HEIF and AVIF support, with [libde265](https://github.com/strukturag/libde265) (HEVC decoding), [dav1d](https://code.videolan.org/videolan/dav1d) and [aom](https://aomedia.googlesource.com/aom/) (AV1)
 - [libjxl](https://github.com/libjxl/libjxl) with [Brotli](https://github.com/google/brotli) - JPEG XL encoding
-- [Velopack](https://github.com/velopack/velopack) - installer and updates
+- [NSIS](https://nsis.sourceforge.io/) - installer
 
 Their licenses are listed in the app, under **About > Third-party licenses**.
 
