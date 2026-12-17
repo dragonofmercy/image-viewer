@@ -121,6 +121,10 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 
+  ; Only the app's own update cache, and its parent if that leaves it empty.
+  RMDir /r "$LOCALAPPDATA\Image Viewer\updates"
+  RMDir "$LOCALAPPDATA\Image Viewer"
+
   ; Settings under Software\Dragon Industries are kept on purpose.
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
 SectionEnd
