@@ -1,12 +1,15 @@
-//! Update service: checks and downloads Velopack updates on worker threads, reporting on the UI thread; installs on an explicit click.
+//! Update service: checks and downloads the signed setup of the latest release on worker threads, reporting on the UI thread; installs on an explicit click.
 use std::cell::{Cell, RefCell};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::rc::{Rc, Weak};
-use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
-use velopack::{UpdateCheck, UpdateInfo};
 use viewer_core::settings::Settings;
 
+use crate::feed::{self, Latest};
 use crate::install;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -56,38 +59,136 @@ trait Backend: Send + Sync {
     /// The remote latest version when it is newer than the running one, with the pending package looked up on the same worker.
     fn check(&self) -> Result<Checked, String>;
     fn download(&self, progress: &(dyn Fn(u8) + Sync)) -> Result<(), String>;
-    /// Starts `Update.exe`, which waits for this process to exit, applies the pending package and restarts.
+    /// Starts the pending setup, which waits for this process to exit, installs and relaunches the app.
     fn apply(&self) -> Result<(), String>;
 }
 
-/// ureq 3 formats a non-2xx response as "http status: <code>" (inside velopack's "Network error: Http error: ...").
-// shortcut: matches the error text, switch to the typed error if velopack exposes it.
-fn is_server_response(text: &str) -> bool {
-    text.contains("http status: ")
+/// `IMAGEVIEWER_UPDATE_FEED` points at a folder holding `latest.json` and the setup, to test an update without GitHub.
+enum Source {
+    Web,
+    Folder(PathBuf),
 }
 
-fn message_of(e: velopack::Error) -> String {
-    let text = e.to_string();
+/// Silent for an offline machine (the UI shows its own text), the status for a server answer, the error text otherwise.
+fn network_message(e: &ureq::Error) -> String {
     match e {
-        velopack::Error::Network(_) if !is_server_response(&text) => String::new(),
-        _ => text,
+        ureq::Error::StatusCode(code) => format!("HTTP {code}"),
+        ureq::Error::Io(_) | ureq::Error::Timeout(_) | ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => String::new(),
+        e => e.to_string(),
     }
 }
 
-#[derive(Default)]
-struct Velopack {
-    latest: Mutex<Option<UpdateInfo>>,
+impl Source {
+    fn latest_json(&self) -> Result<String, String> {
+        match self {
+            Source::Web => ureq::get(feed::FEED_URL).call().and_then(|r| r.into_body().read_to_string()).map_err(|e| network_message(&e)),
+            Source::Folder(dir) => std::fs::read_to_string(dir.join("latest.json")).map_err(|e| e.to_string()),
+        }
+    }
+
+    /// The setup at `url` as a reader, with its length when known.
+    fn open(&self, url: &str) -> Result<(Box<dyn Read>, Option<u64>), String> {
+        match self {
+            Source::Web => {
+                let response = ureq::get(url).call().map_err(|e| network_message(&e))?;
+                let length = response.body().content_length();
+                Ok((Box::new(response.into_body().into_reader()), length))
+            }
+            Source::Folder(dir) => {
+                let file = File::open(dir.join(url.rsplit('/').next().unwrap_or(url))).map_err(|e| e.to_string())?;
+                let length = file.metadata().ok().map(|m| m.len());
+                Ok((Box::new(file), length))
+            }
+        }
+    }
 }
 
-impl Velopack {
-    fn latest(&self) -> Option<UpdateInfo> {
+/// Version of `name` when it is exactly a setup file name.
+fn setup_version(name: &str) -> Option<&str> {
+    name.strip_prefix("ImageViewer-")?.strip_suffix("-setup.exe")
+}
+
+/// The newest downloaded setup newer than `current`; a `.part` (interrupted or unverified download) never counts.
+fn pending_in(dir: &Path, current: &str) -> Option<String> {
+    let names = std::fs::read_dir(dir).ok()?.filter_map(|e| e.ok()?.file_name().into_string().ok());
+    names
+        .filter_map(|name| setup_version(&name).filter(|v| feed::is_newer(v, current)).map(str::to_string))
+        .reduce(|best, v| if feed::is_newer(&v, &best) { v } else { best })
+}
+
+/// Deletes every setup and `.part` but the setup of `keep`.
+fn prune(dir: &Path, keep: Option<&str>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let keep = keep.map(feed::setup_name);
+    for name in entries.filter_map(|e| e.ok()?.file_name().into_string().ok()) {
+        if (setup_version(&name).is_some() || name.ends_with(".part"))
+            && keep.as_ref() != Some(&name)
+            && let Err(e) = std::fs::remove_file(dir.join(&name))
+        {
+            eprintln!("cannot delete the old update {name}: {e}");
+        }
+    }
+}
+
+/// Updates from the signed `latest.json` of the latest GitHub release: the NSIS setup is downloaded to `cache`, verified, then run.
+struct Feed {
+    cache: PathBuf,
+    source: Source,
+    public_key: &'static str,
+    settings: Settings,
+    /// The update the last check found, newer than the running version and downloadable.
+    latest: Mutex<Option<Latest>>,
+}
+
+const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+impl Feed {
+    fn new() -> Self {
+        let local = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
+        let source = std::env::var_os("IMAGEVIEWER_UPDATE_FEED").filter(|v| !v.is_empty()).map_or(Source::Web, |dir| Source::Folder(dir.into()));
+        Self {
+            cache: local.join("Image Viewer").join("updates"),
+            source,
+            public_key: feed::PUBLIC_KEY,
+            settings: Settings::app(),
+            latest: Mutex::new(None),
+        }
+    }
+
+    fn latest(&self) -> Option<Latest> {
         self.latest.lock().ok()?.clone()
     }
+
+    /// Streams the setup into `part`, then checks the whole file against `signature`.
+    fn fetch(&self, url: &str, signature: &str, part: &Path, progress: &(dyn Fn(u8) + Sync)) -> Result<(), String> {
+        let (mut reader, length) = self.source.open(url)?;
+        let mut file = File::create(part).map_err(|e| e.to_string())?;
+        let (mut buf, mut done, mut reported) = (vec![0; 64 * 1024], 0u64, None);
+        loop {
+            // A read failure is the connection dropping: silent, like the other network failures.
+            let n = reader.read(&mut buf).map_err(|_| String::new())?;
+            if n == 0 {
+                break;
+            }
+            file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            done += n as u64;
+            if let Some(total) = length.filter(|t| *t > 0) {
+                let percent = (done * 100 / total).min(100) as u8;
+                if reported != Some(percent) {
+                    reported = Some(percent);
+                    progress(percent);
+                }
+            }
+        }
+        drop(file);
+        let data = std::fs::read(part).map_err(|e| e.to_string())?;
+        feed::verify(&data, signature, self.public_key).map_err(|_| "invalid update signature".to_string())
+    }
 }
 
-impl Backend for Velopack {
+impl Backend for Feed {
     fn installed(&self) -> bool {
-        install::installed().is_some()
+        install::is_installed()
     }
 
     fn has_latest(&self) -> bool {
@@ -95,42 +196,47 @@ impl Backend for Velopack {
     }
 
     fn pending_version(&self) -> Option<String> {
-        install::installed()?.get_update_pending_restart().map(|asset| asset.Version)
+        pending_in(&self.cache, CURRENT_VERSION)
     }
 
     fn check(&self) -> Result<Checked, String> {
-        let um = install::installed().ok_or_else(|| "not installed".to_string())?;
-        let found = match um.check_for_updates().map_err(message_of)? {
-            UpdateCheck::UpdateAvailable(info) => Some(*info),
-            _ => None,
-        };
-        if let Err(e) = Settings::app().touch_last_update_check() {
+        let found = feed::parse_latest(&self.source.latest_json()?)?;
+        let found = (feed::is_newer(&found.version, CURRENT_VERSION) && found.download.is_some()).then_some(found);
+        if let Err(e) = self.settings.touch_last_update_check() {
             eprintln!("cannot save the update check date: {e}");
         }
-        let version = found.as_ref().map(|info| info.TargetFullRelease.Version.clone());
+        let version = found.as_ref().map(|l| l.version.clone());
         if let Ok(mut latest) = self.latest.lock() {
             *latest = found;
         }
-        Ok(Checked {
-            latest: version,
-            pending: self.pending_version(),
-        })
+        // Setups of the running or an older version (an update already applied) go.
+        let pending = self.pending_version();
+        prune(&self.cache, pending.as_deref());
+        Ok(Checked { latest: version, pending })
     }
 
     fn download(&self, progress: &(dyn Fn(u8) + Sync)) -> Result<(), String> {
-        let (um, info) = install::installed().zip(self.latest()).ok_or_else(|| "nothing to download".to_string())?;
-        let (tx, rx) = mpsc::channel::<i16>();
-        std::thread::scope(|s| {
-            s.spawn(move || rx.iter().for_each(|p| progress(p.clamp(0, 100) as u8)));
-            um.download_updates(&info, Some(tx)).map_err(message_of)
-        })
+        let (version, download) = self.latest().and_then(|l| Some((l.version, l.download?))).ok_or_else(|| "nothing to download".to_string())?;
+        std::fs::create_dir_all(&self.cache).map_err(|e| e.to_string())?;
+        let setup = self.cache.join(feed::setup_name(&version));
+        let part = setup.with_extension("exe.part");
+        if let Err(message) = self.fetch(&download.url, &download.signature, &part, progress) {
+            let _ = std::fs::remove_file(&part);
+            return Err(message);
+        }
+        std::fs::rename(&part, &setup).map_err(|e| e.to_string())?;
+        prune(&self.cache, Some(&version));
+        Ok(())
     }
 
     fn apply(&self) -> Result<(), String> {
-        let um = install::installed().ok_or_else(|| "not installed".to_string())?;
-        let asset = um.get_update_pending_restart().ok_or_else(|| "nothing to apply".to_string())?;
-        // Silent: no Update.exe progress window; the app restarts on its own once applied.
-        um.wait_exit_then_apply_updates(&asset, true, true, Vec::<String>::new()).map_err(message_of)
+        let version = self.pending_version().ok_or_else(|| "nothing to apply".to_string())?;
+        // The setup waits for this process to exit, installs silently and relaunches the app.
+        Command::new(self.cache.join(feed::setup_name(&version)))
+            .args(["/S".to_string(), "/RELAUNCH".to_string(), format!("/WAITPID={}", std::process::id())])
+            .spawn()
+            .map(drop)
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -171,15 +277,15 @@ pub struct Updates {
     state: RefCell<State>,
     found: RefCell<Option<Found>>,
     download: Cell<Download>,
-    /// `Update.exe` already waits for the exit: a second Install click while a save delays the close must not start another.
+    /// The setup already waits for the exit: a second Install click while a save delays the close must not start another.
     applied: Cell<bool>,
 }
 
 impl Updates {
     /// `on_state` runs on the UI thread with the state and `installable` (only looked up for a failure, the one state where About needs it).
-    /// `quit` closes the app once `Update.exe` waits for it.
+    /// `quit` closes the app once the setup waits for it.
     pub fn new(on_state: impl Fn(State, bool) + 'static, quit: impl Fn() + 'static) -> Rc<Self> {
-        let updates = Self::with_backend(Arc::new(Velopack::default()), Arc::new(post_to_ui), Box::new(on_state), Box::new(quit));
+        let updates = Self::with_backend(Arc::new(Feed::new()), Arc::new(post_to_ui), Box::new(on_state), Box::new(quit));
         CURRENT.with(|c| *c.borrow_mut() = Rc::downgrade(&updates));
         updates
     }
@@ -263,7 +369,7 @@ impl Updates {
         std::thread::spawn(move || post(Msg::Done(run_download(&*backend, &post))));
     }
 
-    /// Install click: `Update.exe` waits for the app to exit, so it quits through the normal close path (a running save finishes first).
+    /// Install click: the setup waits for the app to exit, so it quits through the normal close path (a running save finishes first).
     pub fn install(&self) {
         if self.applied.get() {
             return;
@@ -298,7 +404,7 @@ impl Updates {
                     Err(message) if quiet => return eprintln!("background update check failed: {message}"),
                     Err(message) => return self.set_state(State::Failed { message, during_download: false }),
                     Ok(Checked { latest, pending }) => match pending {
-                        // Plain equality: Velopack deletes older packages and the feed's latest is never older than a downloaded one.
+                        // Plain equality: only the newest setup is kept and the feed's latest is never older than a downloaded one.
                         Some(pending) if latest.as_ref().is_none_or(|v| *v == pending) => State::Ready,
                         _ if latest.is_some() => State::Available,
                         _ if quiet => return,
@@ -355,6 +461,7 @@ fn run_download(backend: &dyn Backend, post: &Post) -> State {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
 
     struct Fake {
         installed: bool,
@@ -466,11 +573,115 @@ mod tests {
     }
 
     #[test]
-    fn server_status_errors_are_told_apart_from_connection_failures() {
-        assert!(is_server_response("Network error: Http error: http status: 403"));
-        assert!(is_server_response("Network error: Http error: http status: 404"));
-        assert!(!is_server_response("Network error: Http error: io: failed to lookup address information: No such host is known. (os error 11001)"));
-        assert!(!is_server_response("Network error: Http error: timeout: global"));
+    fn network_errors_are_silent_and_server_answers_are_not() {
+        assert_eq!(network_message(&ureq::Error::StatusCode(404)), "HTTP 404");
+        assert_eq!(network_message(&ureq::Error::StatusCode(500)), "HTTP 500");
+        for e in [ureq::Error::HostNotFound, ureq::Error::ConnectionFailed, ureq::Error::Io(std::io::ErrorKind::ConnectionReset.into())] {
+            assert_eq!(network_message(&e), "");
+        }
+    }
+
+    const FILES: [&str; 4] = ["ImageViewer-2.7.0-setup.exe", "ImageViewer-2.8.0-setup.exe.part", "ImageViewer-2.5.0-setup.exe", "notes.txt"];
+
+    fn dir_with(files: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        files.iter().for_each(|f| std::fs::write(dir.path().join(f), b"x").unwrap());
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn pending_takes_newest_verified_name() {
+        let dir = dir_with(&FILES);
+        assert_eq!(pending_in(dir.path(), "2.6.0").as_deref(), Some("2.7.0"));
+        assert_eq!(pending_in(dir.path(), "2.7.0"), None);
+        assert_eq!(pending_in(&dir.path().join("missing"), "2.6.0"), None);
+    }
+
+    #[test]
+    fn prune_keeps_only_named() {
+        let dir = dir_with(&FILES);
+        prune(dir.path(), Some("2.7.0"));
+        assert_eq!(names(dir.path()), ["ImageViewer-2.7.0-setup.exe", "notes.txt"]);
+        prune(dir.path(), None);
+        assert_eq!(names(dir.path()), ["notes.txt"]);
+    }
+
+    /// A folder feed for 99.0.0 whose setup is `setup`, signed (for the untouched payload) with the test key.
+    struct FeedRig {
+        feed: Feed,
+        _source: tempfile::TempDir,
+        cache: tempfile::TempDir,
+        key: String,
+    }
+
+    impl Drop for FeedRig {
+        fn drop(&mut self) {
+            let _ = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).delete_subkey_all(&self.key);
+        }
+    }
+
+    fn feed_rig(name: &str, json: &str, setup: &[u8]) -> FeedRig {
+        let source = tempfile::tempdir().unwrap();
+        std::fs::write(source.path().join("latest.json"), json).unwrap();
+        std::fs::write(source.path().join("ImageViewer-99.0.0-setup.exe"), setup).unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let key = format!(r"SOFTWARE\Dragon Industries\Image Viewer Tests\app-updates-{name}-{}", std::process::id());
+        let feed = Feed {
+            cache: cache.path().join("updates"),
+            source: Source::Folder(source.path().into()),
+            public_key: feed::tests::TEST_PUBLIC_KEY,
+            settings: Settings::at(&key),
+            latest: Mutex::new(None),
+        };
+        FeedRig { feed, _source: source, cache, key }
+    }
+
+    fn full_json() -> String {
+        format!(
+            r#"{{"version":"99.0.0","platforms":{{"windows-x86_64":{{"url":"https://example.com/download/ImageViewer-99.0.0-setup.exe","signature":"{}"}}}}}}"#,
+            feed::tests::TEST_SIGNATURE
+        )
+    }
+
+    #[test]
+    fn folder_feed_round_trip() {
+        let r = feed_rig("round-trip", &full_json(), feed::tests::TEST_PAYLOAD);
+        assert_eq!(r.feed.check().unwrap().latest.as_deref(), Some("99.0.0"));
+        assert!(r.feed.has_latest());
+        let max = AtomicUsize::new(0);
+        assert_eq!(
+            r.feed.download(&|p| {
+                max.fetch_max(p as usize, Ordering::SeqCst);
+            }),
+            Ok(())
+        );
+        assert_eq!(max.load(Ordering::SeqCst), 100);
+        assert_eq!(r.feed.pending_version().as_deref(), Some("99.0.0"));
+        assert_eq!(names(&r.cache.path().join("updates")), ["ImageViewer-99.0.0-setup.exe"]);
+    }
+
+    #[test]
+    fn tampered_setup_is_rejected() {
+        let mut tampered = feed::tests::TEST_PAYLOAD.to_vec();
+        tampered[0] ^= 1;
+        let r = feed_rig("tampered", &full_json(), &tampered);
+        r.feed.check().unwrap();
+        assert_eq!(r.feed.download(&|_| {}), Err("invalid update signature".to_string()));
+        assert!(names(&r.cache.path().join("updates")).is_empty());
+        assert_eq!(r.feed.pending_version(), None);
+    }
+
+    #[test]
+    fn version_only_feed_is_up_to_date() {
+        let r = feed_rig("version-only", r#"{"version":"99.0.0"}"#, feed::tests::TEST_PAYLOAD);
+        assert_eq!(r.feed.check().unwrap().latest, None);
+        assert!(!r.feed.has_latest());
     }
 
     #[test]

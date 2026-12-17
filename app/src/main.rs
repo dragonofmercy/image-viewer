@@ -4,7 +4,6 @@ mod controller;
 mod crop;
 mod document;
 // used by the update backend (next task)
-#[allow(dead_code)]
 mod feed;
 mod file_info;
 mod fonts;
