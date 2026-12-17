@@ -102,6 +102,9 @@ pub(crate) fn choose_theme(ui: &MainWindow, setting: ThemeSetting) {
 
 fn main() -> Result<(), slint::PlatformError> {
     install::run_hooks();
+    if install::run_setup_action() {
+        return Ok(());
+    }
     let default_backend = || slint::BackendSelector::new().backend_name("winit".into()).renderer_name("skia-software".into()).select();
     // An unforced selector lets Slint read SLINT_BACKEND (for example winit-skia-software).
     if std::env::var_os("SLINT_BACKEND").is_some_and(|v| !v.is_empty()) {

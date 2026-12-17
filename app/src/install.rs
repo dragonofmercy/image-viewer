@@ -1,4 +1,5 @@
 //! Velopack install integration: startup hooks, the update protocol, the toast identity and the 1.x toast activator.
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -131,15 +132,57 @@ pub fn installed() -> Option<velopack::UpdateManager> {
     .ok()
 }
 
+pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ImageViewer";
+
+/// The exe sits in the folder the NSIS setup recorded as InstallLocation (case and one trailing backslash ignored).
+fn nsis_location_matches(location: Option<&str>, exe: &Path) -> bool {
+    let Some(location) = location.map(|l| l.strip_suffix('\\').unwrap_or(l)).filter(|l| !l.is_empty()) else { return false };
+    exe.parent().and_then(Path::to_str).is_some_and(|dir| dir.eq_ignore_ascii_case(location))
+}
+
+/// A non-portable Velopack install or an NSIS install: the copies that own the associations and can update themselves.
+pub fn is_installed() -> bool {
+    if installed().is_some_and(|u| !u.get_is_portable()) {
+        return true;
+    }
+    let location = optional(RegKey::predef(HKEY_CURRENT_USER).open_subkey(UNINSTALL_KEY).and_then(|k| k.get_value::<String, _>("InstallLocation"))).ok().flatten();
+    exe().is_some_and(|exe| nsis_location_matches(location.as_deref(), &exe))
+}
+
 /// Only a real release install owns the associations: not a debug build, a loose copy or the portable zip.
-fn should_register(debug: bool, installed: bool, portable: bool) -> bool {
-    !debug && installed && !portable
+fn should_register(debug: bool, installed: bool) -> bool {
+    !debug && installed
+}
+
+#[derive(Debug, PartialEq)]
+enum SetupAction {
+    Register,
+    Unregister,
+}
+
+/// `args` excludes argv[0]. The NSIS setup calls these switches after copying files and before removing them.
+fn setup_action(args: &[OsString]) -> Option<SetupAction> {
+    match args.first()?.to_str()? {
+        "--register" => Some(SetupAction::Register),
+        "--unregister" => Some(SetupAction::Unregister),
+        _ => None,
+    }
+}
+
+/// Handles `--register` / `--unregister` and returns true: the caller exits without opening a window.
+pub fn run_setup_action() -> bool {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    match setup_action(&args) {
+        Some(SetupAction::Register) => integrate(),
+        Some(SetupAction::Unregister) => uninstall(),
+        None => return false,
+    }
+    true
 }
 
 /// Re-registers the file associations when the stamp or the exe path changed (cheap no-op otherwise).
 pub fn ensure_associations() {
-    let um = installed();
-    if !should_register(cfg!(debug_assertions), um.is_some(), um.as_ref().is_some_and(|u| u.get_is_portable())) {
+    if !should_register(cfg!(debug_assertions), is_installed()) {
         return;
     }
     let Some(exe) = exe() else { return };
@@ -259,10 +302,30 @@ mod tests {
 
     #[test]
     fn associations_only_for_a_real_release_install() {
-        assert!(should_register(false, true, false));
-        assert!(!should_register(true, true, false)); // debug build
-        assert!(!should_register(false, false, false)); // loose copy
-        assert!(!should_register(false, true, true)); // portable zip
+        assert!(should_register(false, true));
+        assert!(!should_register(true, true)); // debug build
+        assert!(!should_register(false, false)); // loose copy or portable zip
+    }
+
+    #[test]
+    fn nsis_location_matching() {
+        let exe = Path::new(r"C:\Apps\Image Viewer\ImageViewer.exe");
+        assert!(nsis_location_matches(Some(r"C:\Apps\Image Viewer"), exe));
+        assert!(nsis_location_matches(Some(r"c:\apps\image viewer\"), exe));
+        assert!(!nsis_location_matches(Some(r"C:\Apps\Image Viewer"), Path::new(r"C:\Apps\Image Viewer\sub\ImageViewer.exe")));
+        assert!(!nsis_location_matches(Some(r"C:\Apps\Image"), exe));
+        assert!(!nsis_location_matches(None, exe));
+        assert!(!nsis_location_matches(Some(""), exe));
+    }
+
+    #[test]
+    fn setup_actions() {
+        let args = |a: &[&str]| a.iter().map(OsString::from).collect::<Vec<_>>();
+        assert_eq!(setup_action(&args(&["--register"])), Some(SetupAction::Register));
+        assert_eq!(setup_action(&args(&["--unregister"])), Some(SetupAction::Unregister));
+        for none in [&[][..], &["--REGISTER"], &[r"C:\a.jpg"], &["--register-x"]] {
+            assert_eq!(setup_action(&args(none)), None);
+        }
     }
 
     #[test]
