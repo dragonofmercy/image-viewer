@@ -457,6 +457,7 @@ impl Updates {
 fn run_download(backend: &dyn Backend, post: &Post) -> State {
     if !backend.has_latest() {
         match backend.check() {
+            Ok(Checked { latest: Some(l), pending: Some(p) }) if l == p => return State::Ready,
             Ok(Checked { latest: Some(_), .. }) => {}
             Ok(Checked { pending: Some(_), .. }) => return State::Ready,
             Ok(Checked { .. }) => return State::UpToDate,
@@ -868,6 +869,18 @@ mod tests {
         });
         r.updates.download();
         assert_eq!(r.updates.state(), State::Downloading(0));
+        r.pump();
+        assert_eq!(r.backend.downloads.load(Ordering::SeqCst), 0);
+        assert_eq!(r.updates.state(), State::Ready);
+    }
+
+    #[test]
+    fn toast_download_finding_the_pending_version_does_not_download_it_again() {
+        let r = rig(Fake {
+            has_latest: false,
+            ..fake(Ok(Some("2.1.0")), Some("2.1.0"))
+        });
+        r.updates.download();
         r.pump();
         assert_eq!(r.backend.downloads.load(Ordering::SeqCst), 0);
         assert_eq!(r.updates.state(), State::Ready);
