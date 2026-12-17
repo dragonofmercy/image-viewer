@@ -138,6 +138,8 @@ struct Feed {
     settings: Settings,
     /// The update the last check found, newer than the running version and downloadable.
     latest: Mutex<Option<Latest>>,
+    /// Held by a download for its whole run: a background check must not prune the `.part` or the setup it just renamed.
+    downloading: Mutex<()>,
 }
 
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -152,6 +154,7 @@ impl Feed {
             public_key: feed::PUBLIC_KEY,
             settings: Settings::app(),
             latest: Mutex::new(None),
+            downloading: Mutex::new(()),
         }
     }
 
@@ -165,8 +168,12 @@ impl Feed {
         let mut file = File::create(part).map_err(|e| e.to_string())?;
         let (mut buf, mut done, mut reported) = (vec![0; 64 * 1024], 0u64, None);
         loop {
-            // A read failure is the connection dropping: silent, like the other network failures.
-            let n = reader.read(&mut buf).map_err(|_| String::new())?;
+            let n = match reader.read(&mut buf) {
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                // On the web a read failure is the connection dropping: silent, like the other network failures.
+                Err(e) => return Err(if matches!(self.source, Source::Web) { String::new() } else { e.to_string() }),
+            };
             if n == 0 {
                 break;
             }
@@ -210,13 +217,18 @@ impl Backend for Feed {
             *latest = found;
         }
         // Setups of the running or an older version (an update already applied) go.
+        // A running download owns the cache: skip pruning, its own end prunes.
+        let guard = self.downloading.try_lock();
         let pending = self.pending_version();
-        prune(&self.cache, pending.as_deref());
+        if guard.is_ok() {
+            prune(&self.cache, pending.as_deref());
+        }
         Ok(Checked { latest: version, pending })
     }
 
     fn download(&self, progress: &(dyn Fn(u8) + Sync)) -> Result<(), String> {
         let (version, download) = self.latest().and_then(|l| Some((l.version, l.download?))).ok_or_else(|| "nothing to download".to_string())?;
+        let _guard = self.downloading.lock().unwrap_or_else(|e| e.into_inner());
         std::fs::create_dir_all(&self.cache).map_err(|e| e.to_string())?;
         let setup = self.cache.join(feed::setup_name(&version));
         let part = setup.with_extension("exe.part");
@@ -638,6 +650,7 @@ mod tests {
             public_key: feed::tests::TEST_PUBLIC_KEY,
             settings: Settings::at(&key),
             latest: Mutex::new(None),
+            downloading: Mutex::new(()),
         };
         FeedRig { feed, _source: source, cache, key }
     }
@@ -675,6 +688,20 @@ mod tests {
         assert_eq!(r.feed.download(&|_| {}), Err("invalid update signature".to_string()));
         assert!(names(&r.cache.path().join("updates")).is_empty());
         assert_eq!(r.feed.pending_version(), None);
+    }
+
+    #[test]
+    fn check_during_a_download_keeps_its_files() {
+        let r = feed_rig("check-during-download", &full_json(), feed::tests::TEST_PAYLOAD);
+        let cache = r.cache.path().join("updates");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(cache.join("ImageViewer-99.0.0-setup.exe.part"), b"x").unwrap();
+        let held = r.feed.downloading.lock().unwrap();
+        r.feed.check().unwrap();
+        assert_eq!(names(&cache), ["ImageViewer-99.0.0-setup.exe.part"]);
+        drop(held);
+        r.feed.check().unwrap();
+        assert!(names(&cache).is_empty());
     }
 
     #[test]
