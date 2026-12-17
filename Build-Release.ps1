@@ -1,24 +1,22 @@
 #Requires -Version 7.3
 <#
 .SYNOPSIS
-    Build and pack ImageViewer as a Velopack release.
+    Build ImageViewer and its NSIS release files.
 
 .DESCRIPTION
     Cleans previous output, runs cargo build --release, stages the exe and the
-    native DLLs in publish\, then runs vpk pack to produce Setup.exe, the portable
-    zip, a standalone zip without the Velopack stub and the .nupkg inside the Releases\ folder.
+    native DLLs in publish\, then writes a standalone zip into the Releases\ folder.
 
     The package version is read from [workspace.package] version in Cargo.toml,
     so it stays in sync with the binary. Bump it before running this script.
 
     Run this from anywhere - the script resolves its own location.
 
-    It then builds the NSIS setup (installer\ImageViewer.nsi) as
+    It builds the NSIS setup (installer\ImageViewer.nsi) as
     ImageViewer-<version>-setup.exe, signs it with minisign (.sig beside it) and
     writes latest.json, the feed read by the in-app updater.
 
     Requires:
-      - the Velopack CLI (vpk): dotnet tool install -g vpk --version 1.2.161
       - NSIS 3 (makensis): winget install NSIS.NSIS
       - the minisign CLI 2.x: winget install jedisct1.minisign
       - the private key ..\keys\updater.key (project root, outside the repo, no password)
@@ -44,16 +42,6 @@ try {
     $Version = $Matches[1]
     Write-Host "Version (from Cargo.toml): $Version" -ForegroundColor Cyan
 
-    if (-not (Get-Command vpk -ErrorAction SilentlyContinue)) {
-        throw 'vpk not found on PATH. Install it with: dotnet tool install -g vpk --version 1.2.161'
-    }
-
-    # The app pins velopack = "=1.2.161". vpk has no --version: the help banner reads "Velopack CLI 1.2.161, ...".
-    $vpkVersion = if ((vpk -h | Out-String) -match 'Velopack CLI ([\d.]+\d)') { $Matches[1] } else { 'unknown' }
-    if ($vpkVersion -ne '1.2.161') {
-        throw "vpk $vpkVersion found, 1.2.161 required. Run: dotnet tool update -g vpk --version 1.2.161"
-    }
-
     Write-Host '==> Cleaning publish\ and Releases\' -ForegroundColor Yellow
     foreach ($dir in 'publish', 'Releases') {
         if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
@@ -69,22 +57,9 @@ try {
     Copy-Item 'native\*.dll' 'publish\'
     foreach ($dll in 'libheif.dll', 'jxl.dll', 'jxl_threads.dll', 'jxl_cms.dll', 'brotlicommon.dll', 'brotlidec.dll', 'brotlienc.dll') { if (-not (Test-Path "publish\$dll")) { throw "$dll is missing from publish\" } }
 
-    Write-Host "==> vpk pack $Version" -ForegroundColor Yellow
-    vpk pack `
-        --packId Dragon.ImageViewer `
-        --packTitle "Image Viewer" `
-        --packAuthors "DragonOfMercy" `
-        --packVersion $Version `
-        --packDir publish `
-        --mainExe ImageViewer.exe `
-        --icon app\assets\ImageViewer.ico `
-        --shortcuts StartMenuRoot `
-        --delta None `
-        --aumid velopack.Dragon.ImageViewer
-    if ($LASTEXITCODE -ne 0) { throw "vpk pack failed (exit $LASTEXITCODE)" }
-
-    # Loose copy without the Velopack stub, which Defender flags on reputation (issue #7); it runs without updates.
+    # Loose copy that runs without installing or updating.
     Write-Host '==> Standalone zip' -ForegroundColor Yellow
+    New-Item -ItemType Directory -Path 'Releases' | Out-Null
     Compress-Archive -Path 'publish\*' -DestinationPath 'Releases\Dragon.ImageViewer-win-Standalone.zip'
 
     $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
