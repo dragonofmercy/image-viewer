@@ -8,6 +8,8 @@
 Unicode true
 SetCompressor /SOLID lzma
 RequestExecutionLevel user
+; A file that cannot be written fails the setup instead of being skipped into a mixed install.
+AllowSkipFiles off
 
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ImageViewer"
 !define VELOPACK_UPDATE "$LOCALAPPDATA\Dragon.ImageViewer\Update.exe"
@@ -67,6 +69,18 @@ Section "Install"
   ; A Velopack copy (2.x up to 2.6) is removed first; its exit code does not matter.
   ${If} ${FileExists} "${VELOPACK_UPDATE}"
     ExecWait '"${VELOPACK_UPDATE}" uninstall --silent'
+  ${EndIf}
+
+  ; The app is not single-instance: another window still locks the exe and dlls, so check before replacing anything.
+  ${If} ${FileExists} "$INSTDIR\ImageViewer.exe"
+    retry:
+    ClearErrors
+    FileOpen $0 "$INSTDIR\ImageViewer.exe" a
+    ${If} ${Errors}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Close Image Viewer and click Retry." /SD IDCANCEL IDRETRY retry
+      Abort
+    ${EndIf}
+    FileClose $0
   ${EndIf}
 
   SetOutPath "$INSTDIR"
