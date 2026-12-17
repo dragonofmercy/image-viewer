@@ -13,8 +13,15 @@
 
     Run this from anywhere - the script resolves its own location.
 
-    Requires the Velopack CLI (vpk). Install it once with:
-        dotnet tool install -g vpk --version 1.2.161
+    It then builds the NSIS setup (installer\ImageViewer.nsi) as
+    ImageViewer-<version>-setup.exe, signs it with minisign (.sig beside it) and
+    writes latest.json, the feed read by the in-app updater.
+
+    Requires:
+      - the Velopack CLI (vpk): dotnet tool install -g vpk --version 1.2.161
+      - NSIS 3 (makensis): winget install NSIS.NSIS
+      - the minisign CLI 2.x: winget install jedisct1.minisign
+      - the private key ..\keys\updater.key (project root, outside the repo, no password)
 
     The script never tags, pushes, nor creates a GitHub release.
 
@@ -79,6 +86,41 @@ try {
     # Loose copy without the Velopack stub, which Defender flags on reputation (issue #7); it runs without updates.
     Write-Host '==> Standalone zip' -ForegroundColor Yellow
     Compress-Archive -Path 'publish\*' -DestinationPath 'Releases\Dragon.ImageViewer-win-Standalone.zip'
+
+    $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
+    if (-not $makensis) { $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+    if (-not (Test-Path $makensis)) { throw 'makensis not found. Install it with: winget install NSIS.NSIS' }
+    $minisign = (Get-Command minisign -ErrorAction SilentlyContinue)?.Source
+    if (-not $minisign) { $minisign = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\minisign.exe" }
+    if (-not (Test-Path $minisign)) { throw 'minisign not found. Install it with: winget install jedisct1.minisign' }
+    $keyPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'keys\updater.key'
+    if (-not (Test-Path $keyPath)) { throw "Signing key not found: $keyPath" }
+
+    # makensis runs from the script folder, so SRCDIR and OUTFILE must be absolute.
+    Write-Host "==> NSIS setup $Version" -ForegroundColor Yellow
+    $setup = Join-Path $PSScriptRoot "Releases\ImageViewer-$Version-setup.exe"
+    & $makensis /WX "/DVERSION=$Version" "/DSRCDIR=$(Join-Path $PSScriptRoot 'publish')" "/DOUTFILE=$setup" (Join-Path $PSScriptRoot 'installer\ImageViewer.nsi')
+    if ($LASTEXITCODE -ne 0) { throw "makensis failed (exit $LASTEXITCODE)" }
+
+    # Explicit -x: minisign 2.x defaults to .minisig. The key has no password.
+    Write-Host '==> Signing the setup' -ForegroundColor Yellow
+    & $minisign -S -s $keyPath -x "$setup.sig" -m $setup
+    if ($LASTEXITCODE -ne 0) { throw "minisign failed (exit $LASTEXITCODE)" }
+
+    Write-Host '==> latest.json' -ForegroundColor Yellow
+    $sigText = [IO.File]::ReadAllText("$setup.sig")
+    $latest = [ordered]@{
+        version   = $Version
+        pub_date  = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        platforms = [ordered]@{
+            'windows-x86_64' = [ordered]@{
+                signature = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($sigText))
+                url       = "https://github.com/dragonofmercy/image-viewer/releases/download/v$Version/ImageViewer-$Version-setup.exe"
+            }
+        }
+    }
+    $json = ($latest | ConvertTo-Json -Depth 5) -replace "`r`n", "`n"
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'Releases\latest.json'), $json + "`n", [Text.UTF8Encoding]::new($false))
 
     # On failure the throw above skips this, so publish\ stays in place for inspection.
     Write-Host '==> Cleaning publish\ (pack succeeded)' -ForegroundColor Yellow
