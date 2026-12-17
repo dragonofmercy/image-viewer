@@ -99,7 +99,6 @@ pub(crate) fn choose_theme(ui: &MainWindow, setting: ThemeSetting) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    install::run_hooks();
     if install::run_setup_action() {
         return Ok(());
     }

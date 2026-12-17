@@ -1,4 +1,4 @@
-//! Velopack install integration: startup hooks, the update protocol, the toast identity and the 1.x toast activator.
+//! Install integration: the NSIS setup switches, the update protocol, the toast identity and the 1.x toast activator.
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -95,20 +95,9 @@ fn log(step: &str, r: io::Result<()>) {
     }
 }
 
-/// The 1.x launcher stub `ImageViewer.exe` beside `current\`, which Velopack leaves behind now that the stub is named after the pack
-/// title (`Image Viewer.exe`). `None` unless `exe` runs from the install's `current` folder, so nothing outside the install is touched.
-fn legacy_stub(exe: &Path) -> Option<PathBuf> {
-    let current = exe.parent()?;
-    let root = current.parent().filter(|_| current.file_name().is_some_and(|n| n.eq_ignore_ascii_case("current")))?;
-    Some(root.join("ImageViewer.exe"))
-}
-
 fn integrate() {
     if let Some(exe) = exe() {
         log("register integration", Integration::new("").register(&exe));
-        if let Some(stub) = legacy_stub(&exe) {
-            log("remove legacy launcher", ignore_missing(std::fs::remove_file(stub)));
-        }
     }
     log("remove legacy activator", Integration::new("").remove_legacy_activator());
 }
@@ -121,17 +110,6 @@ fn uninstall() {
     log("unregister integration", Integration::new("").unregister());
 }
 
-/// Update manager of this install, `None` for a debug run or a loose copy.
-/// Only the Velopack manager reads `IMAGEVIEWER_UPDATE_FEED` here (a folder instead of GitHub); the in-app update check reads the folder in `updates.rs`.
-pub fn installed() -> Option<velopack::UpdateManager> {
-    use velopack::sources::{FileSource, GithubSource};
-    match std::env::var_os("IMAGEVIEWER_UPDATE_FEED").filter(|v| !v.is_empty()) {
-        Some(dir) => velopack::UpdateManager::new(FileSource::new(dir), None, None),
-        None => velopack::UpdateManager::new(GithubSource::new(REPOSITORY_URL, None, false), None, None),
-    }
-    .ok()
-}
-
 pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ImageViewer";
 
 /// The exe sits in the folder the NSIS setup recorded as InstallLocation (case and one trailing backslash ignored).
@@ -140,11 +118,8 @@ fn nsis_location_matches(location: Option<&str>, exe: &Path) -> bool {
     exe.parent().and_then(Path::to_str).is_some_and(|dir| dir.eq_ignore_ascii_case(location))
 }
 
-/// A non-portable Velopack install or an NSIS install: the copies that own the associations and can update themselves.
+/// An NSIS install: the copy that owns the associations and can update itself.
 pub fn is_installed() -> bool {
-    if installed().is_some_and(|u| !u.get_is_portable()) {
-        return true;
-    }
     let location = optional(RegKey::predef(HKEY_CURRENT_USER).open_subkey(UNINSTALL_KEY).and_then(|k| k.get_value::<String, _>("InstallLocation"))).ok().flatten();
     exe().is_some_and(|exe| nsis_location_matches(location.as_deref(), &exe))
 }
@@ -192,27 +167,6 @@ pub fn ensure_associations() {
     };
     let plan = FileAssociationPlan::new(exe, &SUPPORTED_FILE_TYPES);
     log("register file associations", AssociationService::new("", Settings::app()).ensure_registered(&plan).map(drop));
-}
-
-/// `VelopackApp::build()` panics in `env::args()` on a non-Unicode argument, and the hook launches are ASCII.
-fn velopack_safe(args: &[std::ffi::OsString]) -> bool {
-    args.iter().all(|a| a.to_str().is_some())
-}
-
-/// First statement of `main`. Velopack does nothing when the exe is not an installed copy.
-pub fn run_hooks() {
-    // Includes argv[0]: `build()` converts the exe path too.
-    let args: Vec<_> = std::env::args_os().collect();
-    if !velopack_safe(&args) {
-        return;
-    }
-    velopack::VelopackApp::build()
-        // Keeps a downloaded package waiting for the Install click instead of applying it at the next start (updates.rs applies it).
-        .set_auto_apply_on_startup(false)
-        .on_after_install_fast_callback(|_| integrate())
-        .on_after_update_fast_callback(|_| integrate())
-        .on_before_uninstall_fast_callback(|_| uninstall())
-        .run();
 }
 
 #[cfg(test)]
@@ -293,14 +247,6 @@ mod tests {
     }
 
     #[test]
-    fn legacy_stub_only_beside_the_current_folder() {
-        let root = Path::new(r"C:\Users\u\AppData\Local\Dragon.ImageViewer");
-        assert_eq!(legacy_stub(&root.join("current").join("ImageViewer.exe")), Some(root.join("ImageViewer.exe")));
-        assert_eq!(legacy_stub(Path::new(r"D:\tools\ImageViewer.exe")), None);
-        assert_eq!(legacy_stub(Path::new("ImageViewer.exe")), None);
-    }
-
-    #[test]
     fn associations_only_for_a_real_release_install() {
         assert!(should_register(false, true));
         assert!(!should_register(true, true)); // debug build
@@ -326,14 +272,5 @@ mod tests {
         for none in [&[][..], &["--REGISTER"], &[r"C:\a.jpg"], &["--register-x"]] {
             assert_eq!(setup_action(&args(none)), None);
         }
-    }
-
-    #[test]
-    fn velopack_is_skipped_on_a_non_unicode_argument() {
-        use std::os::windows::ffi::OsStringExt;
-        assert!(velopack_safe(&[]));
-        assert!(velopack_safe(&["--veloapp-install".into(), "2.0.0".into()]));
-        assert!(velopack_safe(&[r"C:\photos\a.jpg".into()]));
-        assert!(!velopack_safe(&[std::ffi::OsString::from_wide(&[0x61, 0xD800, 0x62])]));
     }
 }

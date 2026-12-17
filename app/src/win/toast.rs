@@ -23,7 +23,7 @@ fn update_xml(text: &str, button: &str, argument: &str) -> String {
     )
 }
 
-/// Only reached from an installed copy, Velopack or NSIS (the AUMID is registered there). Failures are logged and swallowed.
+/// Only reached from an installed copy (the AUMID is registered there). Failures are logged and swallowed.
 pub fn show_update(text: &str, button: &str, argument: &str) {
     let show = || -> Result<()> {
         let doc = XmlDocument::new()?;
