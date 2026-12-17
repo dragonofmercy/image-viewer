@@ -35,7 +35,7 @@ VIAddVersionKey "LegalCopyright" "DragonOfMercy"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\ImageViewer.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch Image Viewer"
 
-!insertmacro MUI_PAGE_DIRECTORY
+; No directory page: the folder is always the default one, so updates and the app's install check find it.
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -53,8 +53,12 @@ Function .onInit
     IntOp $R1 $R1 + 0
     System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i R1) p.r1'
     ${If} $1 P<> 0
-      System::Call 'kernel32::WaitForSingleObject(p r1, i 30000)'
+      System::Call 'kernel32::WaitForSingleObject(p r1, i 30000) i.r2'
       System::Call 'kernel32::CloseHandle(p r1)'
+      ; WAIT_TIMEOUT: the app still holds its files, leave the old install intact.
+      ${If} $2 = 0x102
+        Abort
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 FunctionEnd
