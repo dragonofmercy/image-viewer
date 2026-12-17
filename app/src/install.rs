@@ -122,7 +122,7 @@ fn uninstall() {
 }
 
 /// Update manager of this install, `None` for a debug run or a loose copy.
-/// `IMAGEVIEWER_UPDATE_FEED` (a folder holding the `vpk pack` output) replaces GitHub, to test an update locally.
+/// Only the Velopack manager reads `IMAGEVIEWER_UPDATE_FEED` here (a folder instead of GitHub); the in-app update check reads the folder in `updates.rs`.
 pub fn installed() -> Option<velopack::UpdateManager> {
     use velopack::sources::{FileSource, GithubSource};
     match std::env::var_os("IMAGEVIEWER_UPDATE_FEED").filter(|v| !v.is_empty()) {
