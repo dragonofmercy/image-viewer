@@ -173,7 +173,7 @@ impl Feed {
     }
 
     /// Streams the setup into `part`, then checks the whole file against `signature`.
-    fn fetch(&self, url: &str, signature: &str, part: &Path, progress: &(dyn Fn(u8) + Sync)) -> Result<(), String> {
+    fn fetch(&self, url: &str, signature: &str, name: &str, part: &Path, progress: &(dyn Fn(u8) + Sync)) -> Result<(), String> {
         let (mut reader, length) = self.source.open(url)?;
         let mut file = File::create(part).map_err(|e| e.to_string())?;
         let (mut buf, mut done, mut reported) = (vec![0; 64 * 1024], 0u64, None);
@@ -199,7 +199,7 @@ impl Feed {
         }
         drop(file);
         let data = std::fs::read(part).map_err(|e| e.to_string())?;
-        feed::verify(&data, signature, self.public_key).map_err(|_| "invalid update signature".to_string())
+        feed::verify(&data, signature, self.public_key, name).map_err(|_| "invalid update signature".to_string())
     }
 }
 
@@ -240,9 +240,10 @@ impl Backend for Feed {
         let (version, download) = self.latest().and_then(|l| Some((l.version, l.download?))).ok_or_else(|| "nothing to download".to_string())?;
         let _guard = self.downloading.lock().unwrap_or_else(|e| e.into_inner());
         std::fs::create_dir_all(&self.cache).map_err(|e| e.to_string())?;
-        let setup = self.cache.join(feed::setup_name(&version));
+        let name = feed::setup_name(&version);
+        let setup = self.cache.join(&name);
         let part = setup.with_extension("exe.part");
-        if let Err(message) = self.fetch(&download.url, &download.signature, &part, progress) {
+        if let Err(message) = self.fetch(&download.url, &download.signature, &name, &part, progress) {
             let _ = std::fs::remove_file(&part);
             return Err(message);
         }
@@ -698,6 +699,15 @@ mod tests {
         assert_eq!(max.load(Ordering::SeqCst), 100);
         assert_eq!(r.feed.pending_version().as_deref(), Some("99.0.0"));
         assert_eq!(names(&r.cache.path().join("updates")), ["ImageViewer-99.0.0-setup.exe"]);
+    }
+
+    #[test]
+    fn old_signed_setup_announced_as_newer_is_rejected() {
+        let json = full_json().replacen("99.0.0", "99.0.1", 1);
+        let r = feed_rig("renamed", &json, feed::tests::TEST_PAYLOAD);
+        assert_eq!(r.feed.check().unwrap().latest.as_deref(), Some("99.0.1"));
+        assert_eq!(r.feed.download(&|_| {}), Err("invalid update signature".to_string()));
+        assert!(names(&r.cache.path().join("updates")).is_empty());
     }
 
     #[test]

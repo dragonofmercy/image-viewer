@@ -45,13 +45,20 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
     matches!((parse_version(remote), parse_version(current)), (Some(r), Some(c)) if r > c)
 }
 
-/// `signature_b64` is the base64 of the whole `.sig` file text.
-pub fn verify(data: &[u8], signature_b64: &str, public_key: &str) -> Result<(), String> {
+/// `signature_b64` is the base64 of the whole `.sig` file text. Its trusted comment must name `setup`: an older signed setup is not another version.
+pub fn verify(data: &[u8], signature_b64: &str, public_key: &str, setup: &str) -> Result<(), String> {
     let text = STANDARD.decode(signature_b64.trim()).map_err(|e| e.to_string())?;
     let text = String::from_utf8(text).map_err(|e| e.to_string())?;
     let signature = Signature::decode(&text).map_err(|e| e.to_string())?;
     let key = PublicKey::from_base64(public_key).map_err(|e| e.to_string())?;
-    key.verify(data, &signature, false).map_err(|e| e.to_string())
+    key.verify(data, &signature, false).map_err(|e| e.to_string())?;
+    // Read after the check above, which covers the trusted comment too.
+    let comment = signature.trusted_comment();
+    if comment.split('\t').any(|field| field.strip_prefix("file:") == Some(setup)) {
+        Ok(())
+    } else {
+        Err(format!("signature of another file: {comment}"))
+    }
 }
 
 pub fn setup_name(version: &str) -> String {
@@ -65,7 +72,9 @@ pub(crate) mod tests {
     // Throwaway Ed25519 key pair (secret key kept outside the repo, under C:\Temp\ImageViewer\test-key).
     pub(crate) const TEST_PUBLIC_KEY: &str = "RWRpHYsFAHGhIGy4corFQDdc8GJSczxWU1IFpM/O4lp2r3xH5+OKt6/j";
     pub(crate) const TEST_PAYLOAD: &[u8] = b"image viewer test payload";
-    pub(crate) const TEST_SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIG1pbmlzaWduIHNlY3JldCBrZXkNClJVUnBIWXNGQUhHaElQMkFhMm5JTTlFUGVrM1dnNEJ1V2J6RHJycXNiWVRWNlhMV1g0UFlIekMvN0xieHhoZXdoK0d4TEhQblphZ2tjTlVVQlR3TTdUSzY2VmgrTE9pR0xRQT0NCnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTc0ODY4OTkJZmlsZTpwYXlsb2FkLmJpbgloYXNoZWQNCkZSRTZmUVYxd3RHSXZjaXdXeXJlMTd5bUNQTTUrQ3dZdFhSZHlldG1pdVV0VFhmM2t2empoUkVST3hnenlWL1phMmZKUVFjODV1U1UxT1NiREFhSEFRPT0NCg==";
+    pub(crate) const TEST_SETUP: &str = "ImageViewer-99.0.0-setup.exe";
+    /// Its trusted comment names `TEST_SETUP`.
+    pub(crate) const TEST_SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIG1pbmlzaWduIHNlY3JldCBrZXkNClJVUnBIWXNGQUhHaElIb0lKMDQ4RnNiSjgrTVd4WkNNRG13b2htbEN5K2tYaXpNSkh2bGNpOVRMS2VBTnk2TFF2cjUvdks0K3gyMFIwVlhxZC9wNFpTazg0d2QyQk11UEJBUT0NCnRydXN0ZWQgY29tbWVudDogZmlsZTpJbWFnZVZpZXdlci05OS4wLjAtc2V0dXAuZXhlDQpRM05DQ3l3Zk5tQlJjZWtaSEFxbjZFL2I2TEE2T004T2FCdlZ2WUd3REV0NXh4ZndSUzFRYVlIWWc1U1hMS0R0Z0trLyt1UXQyTlBCQ0xZNjRpbDNCdz09DQo=";
 
     #[test]
     fn parses_full_entry() {
@@ -103,12 +112,19 @@ pub(crate) mod tests {
 
     #[test]
     fn verifies_signature() {
-        assert_eq!(verify(TEST_PAYLOAD, TEST_SIGNATURE, TEST_PUBLIC_KEY), Ok(()));
+        assert_eq!(verify(TEST_PAYLOAD, TEST_SIGNATURE, TEST_PUBLIC_KEY, TEST_SETUP), Ok(()));
         let mut tampered = TEST_PAYLOAD.to_vec();
         tampered[0] ^= 1;
-        assert!(verify(&tampered, TEST_SIGNATURE, TEST_PUBLIC_KEY).is_err());
-        assert!(verify(TEST_PAYLOAD, "not base64!", TEST_PUBLIC_KEY).is_err());
-        assert!(verify(TEST_PAYLOAD, TEST_SIGNATURE, PUBLIC_KEY).is_err());
+        assert!(verify(&tampered, TEST_SIGNATURE, TEST_PUBLIC_KEY, TEST_SETUP).is_err());
+        assert!(verify(TEST_PAYLOAD, "not base64!", TEST_PUBLIC_KEY, TEST_SETUP).is_err());
+        assert!(verify(TEST_PAYLOAD, TEST_SIGNATURE, PUBLIC_KEY, TEST_SETUP).is_err());
+    }
+
+    #[test]
+    fn refuses_the_signature_of_another_setup() {
+        for name in ["ImageViewer-99.0.1-setup.exe", "ImageViewer-9.0.0-setup.exe", "setup.exe", ""] {
+            assert!(verify(TEST_PAYLOAD, TEST_SIGNATURE, TEST_PUBLIC_KEY, name).is_err(), "{name:?}");
+        }
     }
 
     #[test]

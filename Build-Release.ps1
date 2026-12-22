@@ -78,8 +78,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "makensis failed (exit $LASTEXITCODE)" }
 
     # Explicit -x: minisign 2.x defaults to .minisig. The key has no password.
+    # -t: the app refuses a setup whose signed comment does not name the announced version.
     Write-Host '==> Signing the setup' -ForegroundColor Yellow
-    & $minisign -S -s $keyPath -x "$setup.sig" -m $setup
+    & $minisign -S -s $keyPath -x "$setup.sig" -m $setup -t "file:ImageViewer-$Version-setup.exe"
     if ($LASTEXITCODE -ne 0) { throw "minisign failed (exit $LASTEXITCODE)" }
 
     Write-Host '==> latest.json' -ForegroundColor Yellow
