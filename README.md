@@ -1,17 +1,20 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/dragonofmercy/image-viewer/main/.github/og-image.png" alt="Image Viewer - fast native image viewer for Windows" width="100%">
+  <img src="https://raw.githubusercontent.com/dragonofmercy/image-viewer/main/.github/icon.png" alt="Image Viewer" width="96" height="96">
 </p>
 
-# Image Viewer for Windows
+<h1 align="center">Image Viewer for Windows</h1>
 
-[![Latest release](https://badgen.net/github/release/dragonofmercy/image-viewer/stable?icon=github)](https://github.com/dragonofmercy/image-viewer/releases/latest)
-[![Downloads](https://badgen.net/github/assets-dl/dragonofmercy/image-viewer?icon=github)](https://github.com/dragonofmercy/image-viewer/releases)
-[![License](https://badgen.net/github/license/dragonofmercy/image-viewer)](LICENSE)
-[![Rust](https://img.shields.io/badge/Rust-stable-DEA584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-[![Donate](https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/dragonofmercy)
+<p align="center">Simple image viewer for Windows.</p>
 
-Simple image viewer for Windows.  
+<p align="center">
+  <a href="https://github.com/dragonofmercy/image-viewer/releases/latest"><img src="https://badgen.net/github/release/dragonofmercy/image-viewer/stable?icon=github" alt="Latest release"></a>
+  <a href="https://github.com/dragonofmercy/image-viewer/releases"><img src="https://badgen.net/github/assets-dl/dragonofmercy/image-viewer?icon=github" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://badgen.net/github/license/dragonofmercy/image-viewer" alt="License"></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-stable-DEA584?logo=rust&logoColor=white" alt="Rust"></a>
+  <a href="https://www.microsoft.com/windows"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white" alt="Platform"></a>
+  <a href="https://ko-fi.com/dragonofmercy"><img src="https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?logo=kofi&logoColor=white" alt="Donate"></a>
+</p>
+
 Image extensions supported: jpg, jpeg, bmp, png, gif, tif, tiff, tga, ico, webp, svg, jxl (JPEG XL), avif, heic and heif. Nothing to install: every format is decoded by the app itself.
 
 ![](/.github/screen.webp)
