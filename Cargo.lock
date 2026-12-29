@@ -4881,6 +4881,7 @@ dependencies = [
  "resvg 0.50.0",
  "roxmltree 0.21.2",
  "tempfile",
+ "tiff",
  "webp",
  "windows",
  "winreg",

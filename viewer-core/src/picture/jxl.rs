@@ -14,8 +14,15 @@ use libloading::Library;
 
 use super::LoadError;
 
-/// First frame as 8-bit sRGB RGBA (orientation applied by jxl-oxide), plus whether it has alpha.
-pub(crate) fn decode_jxl(bytes: &[u8]) -> Result<(RgbaImage, bool), LoadError> {
+pub(crate) struct JxlDecoded {
+    pub pixels: RgbaImage,
+    pub has_alpha: bool,
+    /// The file has more frames than the one decoded.
+    pub animated: bool,
+}
+
+/// First frame as 8-bit sRGB RGBA (orientation applied by jxl-oxide).
+pub(crate) fn decode_jxl(bytes: &[u8]) -> Result<JxlDecoded, LoadError> {
     let err = |e: Box<dyn std::error::Error + Send + Sync>| LoadError::Decode(e.to_string());
     // The tracker bounds jxl-oxide's internal buffers; the header check below gives the output buffer a clear error.
     let tracker = AllocTracker::with_limit(usize::try_from(super::MAX_DECODE_BYTES).unwrap_or(usize::MAX));
@@ -38,7 +45,11 @@ pub(crate) fn decode_jxl(bytes: &[u8]) -> Result<(RgbaImage, bool), LoadError> {
         _ => None,
     };
     let img = img.ok_or_else(|| LoadError::Decode(format!("JPEG XL: unsupported channel count {channels}")))?;
-    Ok((img.into_rgba8(), channels % 2 == 0))
+    Ok(JxlDecoded {
+        pixels: img.into_rgba8(),
+        has_alpha: channels % 2 == 0,
+        animated: image.num_loaded_keyframes() > 1,
+    })
 }
 
 const ENC_SUCCESS: c_int = 0;

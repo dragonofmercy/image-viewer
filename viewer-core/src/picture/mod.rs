@@ -1,6 +1,7 @@
 use std::fmt;
 use std::path::Path;
 
+use image::codecs::png::PngDecoder;
 use image::codecs::tiff::TiffDecoder;
 use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits, RgbaImage};
 
@@ -90,6 +91,8 @@ pub struct Picture {
     modified: bool,
     exif: Option<Vec<u8>>,
     icc: Option<Vec<u8>>,
+    /// The file holds more pages or frames than were loaded.
+    partial: bool,
     /// Kept only while an SVG is unedited.
     vector: Option<VectorSource>,
     /// SVG units for anything loaded from an SVG, edits included; None for bitmaps.
@@ -119,8 +122,11 @@ pub fn load_path(path: &Path) -> Result<Picture, LoadError> {
             })
         }
         ".jxl" => {
-            let (pixels, has_alpha) = jxl::decode_jxl(&std::fs::read(path)?)?;
-            Ok(Picture::from_rgba(pixels, if has_alpha { 32 } else { 24 }))
+            let d = jxl::decode_jxl(&std::fs::read(path)?)?;
+            Ok(Picture {
+                partial: d.animated,
+                ..Picture::from_rgba(d.pixels, if d.has_alpha { 32 } else { 24 })
+            })
         }
         _ => Err(LoadError::Unsupported(ext)),
     }
@@ -139,7 +145,8 @@ fn load_native(path: &Path) -> Result<Picture, LoadError> {
     }
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     reader.limits(decode_limits());
-    let is_tiff = reader.format() == Some(ImageFormat::Tiff);
+    let format = reader.format();
+    let is_tiff = format == Some(ImageFormat::Tiff);
     let mut decoder = reader.into_decoder()?;
     // from_decoder allocates the whole buffer without consulting the limits: check it, plus the RGBA copy, first.
     let (w, h) = decoder.dimensions();
@@ -158,8 +165,19 @@ fn load_native(path: &Path) -> Result<Picture, LoadError> {
     Ok(Picture {
         exif,
         icc,
+        partial: has_more_images(path, format),
         ..Picture::from_rgba(img.into_rgba8(), bits)
     })
+}
+
+/// A multi-page TIFF or an animated PNG: only the first page or the default image is decoded.
+fn has_more_images(path: &Path, format: Option<ImageFormat>) -> bool {
+    let Ok(file) = std::fs::File::open(path).map(std::io::BufReader::new) else { return false };
+    match format {
+        Some(ImageFormat::Tiff) => tiff::decoder::Decoder::new(file).is_ok_and(|d| d.more_images()),
+        Some(ImageFormat::Png) => PngDecoder::new(file).and_then(|d| d.is_apng()).unwrap_or(false),
+        _ => false,
+    }
 }
 
 impl Picture {
@@ -172,6 +190,7 @@ impl Picture {
             modified: false,
             exif: None,
             icc: None,
+            partial: false,
             vector: None,
             display: None,
         }
@@ -186,6 +205,7 @@ impl Picture {
             modified: false,
             exif: None,
             icc: None,
+            partial: false,
             vector: None,
             display: None,
         }
@@ -278,6 +298,11 @@ impl Picture {
 
     pub fn modified(&self) -> bool {
         self.modified
+    }
+
+    /// Saving over the file this was loaded from would drop its other pages or frames.
+    pub fn partial(&self) -> bool {
+        self.partial
     }
 
     /// Raw EXIF payload: the TIFF structure from its byte-order mark, without the "Exif\0\0" prefix. Its Orientation is 1: the loader already applied it.

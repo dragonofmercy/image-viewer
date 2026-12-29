@@ -12,6 +12,7 @@ libloading = "0.9.1"
 resvg = "0.50.0"
 roxmltree = "0.21.2"
 tempfile = "3.27.0"
+tiff = { version = "0.11.3", default-features = false }
 webp = "0.3.1"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell"] }
 winreg = "0.56.0"

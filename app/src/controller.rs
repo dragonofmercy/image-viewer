@@ -665,7 +665,7 @@ impl Controller {
         }
     }
 
-    /// `Context.Save`: overwrites the file in place, or routes to Save As (pasted content, svg, ico).
+    /// `Context.Save`: overwrites the file in place, or routes to Save As (pasted content, svg, ico, multi-page or animated files loaded in part).
     fn save(&self) {
         if self.dialog_open() {
             return;
@@ -675,7 +675,8 @@ impl Controller {
         }
         let route = {
             let doc = self.doc.borrow();
-            save_route(doc.picture.as_ref().is_some_and(Picture::modified), doc.path.as_deref())
+            let picture = doc.picture.as_ref();
+            save_route(picture.is_some_and(Picture::modified), picture.is_some_and(Picture::partial), doc.path.as_deref())
         };
         match route {
             Route::Nothing => {}

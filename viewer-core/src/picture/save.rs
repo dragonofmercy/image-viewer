@@ -132,6 +132,7 @@ impl Picture {
         temp.as_file().sync_all()?;
         temp.persist(path).map_err(|e| SaveError::Io(e.error))?;
         self.modified = false;
+        self.partial = false;
         Ok(())
     }
 
