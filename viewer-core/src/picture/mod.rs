@@ -95,7 +95,7 @@ pub struct Picture {
     icc: Option<Vec<u8>>,
     /// Set when `icc` is a profile whose colors differ from sRGB. The pixels stay as decoded, so a save with the profile loses nothing.
     to_srgb: Option<color::ToSrgb>,
-    /// The file holds more pages or frames than were loaded.
+    /// Writing the file back would drop pages or frames: they were not loaded, or the format's encoder writes only one.
     partial: bool,
     /// Kept only while an SVG is unedited.
     vector: Option<VectorSource>,
@@ -176,7 +176,7 @@ fn load_native(path: &Path) -> Result<Picture, LoadError> {
     })
 }
 
-/// A multi-page TIFF or an animated PNG: only the first page or the default image is decoded.
+/// A multi-page TIFF, or an animated PNG that cannot be played: only the first page or the default image is decoded.
 fn has_more_images(path: &Path, format: Option<ImageFormat>) -> bool {
     let Ok(file) = std::fs::File::open(path).map(std::io::BufReader::new) else { return false };
     match format {

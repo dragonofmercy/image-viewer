@@ -23,7 +23,7 @@ Image extensions supported: jpg, jpeg, bmp, png, gif, tif, tiff, tga, ico, webp,
 
 - Browse the images of a folder in natural order, with the next one loaded in advance
 - Zoom from 10% to 1000%, fit to window or actual size, drag to pan, fullscreen
-- Animated GIF and WebP playback, and a picker for each size stored in an ICO file
+- Animated GIF, WebP and PNG playback, and a picker for each size stored in an ICO file
 - Crop (free, original proportions, 1:1, 16:9, 16:10 or 4:3), rotate and flip
 - Save as JPEG, PNG, WebP, BMP, GIF, TIFF, TGA or JPEG XL, with adjustable JPEG and WebP quality. Animations stay animated in GIF and WebP
 - EXIF data and color profile kept when saving as JPEG, PNG or WebP

@@ -255,8 +255,8 @@ pub enum Route {
     SaveAs,
 }
 
-/// `Context.Save`: unmodified does nothing; pasted content, formats that cannot be written back (svg, ico) and files with pages or frames
-/// that were not loaded (`partial`) go through Save As.
+/// `Context.Save`: unmodified does nothing; pasted content, formats that cannot be written back (svg, ico) and files whose other pages
+/// or frames would be lost (`partial`) go through Save As.
 pub fn save_route(modified: bool, partial: bool, path: Option<&Path>) -> Route {
     if !modified {
         return Route::Nothing;

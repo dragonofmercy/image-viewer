@@ -21,10 +21,6 @@ fn tiff_with_pages(pages: u32) -> Vec<u8> {
     out
 }
 
-fn crc32(bytes: &[u8]) -> u32 {
-    !bytes.iter().fold(!0u32, |crc, &b| (0..8).fold(crc ^ u32::from(b), |c, _| (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg())))
-}
-
 #[test]
 fn multi_page_tiff_is_partial_until_saved() {
     let dir = fixture_dir();
@@ -39,14 +35,29 @@ fn multi_page_tiff_is_partial_until_saved() {
 }
 
 #[test]
-fn animated_png_is_partial() {
+fn animated_png_plays_and_is_partial() {
     let dir = fixture_dir();
-    let still = save_sample(&dir, "still.png", 4, 3);
-    assert!(!picture::load_path(&still).unwrap().partial());
-    // acTL (2 frames, endless) right after the signature and IHDR.
-    let mut bytes = std::fs::read(&still).unwrap();
-    let body = [&b"acTL"[..], &2u32.to_be_bytes(), &0u32.to_be_bytes()].concat();
-    let chunk = [&8u32.to_be_bytes()[..], &body, &crc32(&body).to_be_bytes()].concat();
-    bytes.splice(33..33, chunk);
-    assert!(picture::load_path(&write_bytes(&dir, "anim.png", &bytes)).unwrap().partial());
+    assert!(!picture::load_path(&save_sample(&dir, "still.png", 4, 3)).unwrap().partial());
+    let mut pic = picture::load_path(&save_animated_png(&dir, "anim.png", 3, 70, false)).unwrap();
+    assert!(pic.is_animated() && pic.partial());
+    let frames: Vec<_> = pic.frames().iter().map(|f| (f.delay_ms, *f.pixels.get_pixel(7, 5))).collect();
+    assert_eq!(frames, (0..3).map(|i| (70, anim_color(i))).collect::<Vec<_>>());
+    // Saved as GIF, the animation survives.
+    let gif = dir.path().join("out.gif");
+    pic.save(&gif, ".gif", None).unwrap();
+    assert_eq!(picture::load_path(&gif).unwrap().frames().len(), 3);
+}
+
+#[test]
+fn sixteen_bit_animated_png_is_shown_still_and_partial() {
+    let dir = fixture_dir();
+    let pic = picture::load_path(&save_animated_png(&dir, "deep.png", 2, 70, true)).unwrap();
+    assert!(!pic.is_animated() && pic.partial());
+    assert_eq!(*pic.current().get_pixel(0, 0), anim_color(0));
+}
+
+#[test]
+fn animated_png_with_one_frame_is_still() {
+    let dir = fixture_dir();
+    assert!(!picture::load_path(&save_animated_png(&dir, "one.png", 1, 70, false)).unwrap().is_animated());
 }

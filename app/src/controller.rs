@@ -665,7 +665,7 @@ impl Controller {
         }
     }
 
-    /// `Context.Save`: overwrites the file in place, or routes to Save As (pasted content, svg, ico, multi-page or animated files loaded in part).
+    /// `Context.Save`: overwrites the file in place, or routes to Save As (pasted content, svg, ico, files whose other pages or frames would be lost).
     fn save(&self) {
         if self.dialog_open() {
             return;
