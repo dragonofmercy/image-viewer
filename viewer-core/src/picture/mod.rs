@@ -2,11 +2,11 @@ use std::borrow::Cow;
 use std::fmt;
 use std::path::Path;
 
-use image::codecs::png::PngDecoder;
 use image::codecs::tiff::TiffDecoder;
 use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits, RgbaImage};
 
 use crate::files::extension_of;
+use animated::Sniffed;
 
 mod animated;
 mod color;
@@ -18,6 +18,7 @@ mod save;
 mod shooting;
 mod svg;
 
+pub use color::ToSrgb;
 #[doc(hidden)]
 pub use heif::{encode_av1_heif, encode_av1_heif_with_metadata};
 #[doc(hidden)]
@@ -92,9 +93,8 @@ pub struct Picture {
     bits_per_pixel: u16,
     modified: bool,
     exif: Option<Vec<u8>>,
-    icc: Option<Vec<u8>>,
-    /// Set when `icc` is a profile whose colors differ from sRGB. The pixels stay as decoded, so a save with the profile loses nothing.
-    to_srgb: Option<color::ToSrgb>,
+    /// The pixels stay in this profile as decoded, so a save that keeps it loses nothing.
+    profile: Option<color::Profile>,
     /// The file holds more pages or frames than were loaded.
     partial: bool,
     /// Kept only while an SVG is unedited.
@@ -121,8 +121,7 @@ pub fn load_path(path: &Path) -> Result<Picture, LoadError> {
             let d = heif::decode_heif(&std::fs::read(path)?)?;
             Ok(Picture {
                 exif: d.exif,
-                to_srgb: d.icc.as_deref().and_then(color::ToSrgb::new),
-                icc: d.icc,
+                profile: d.icc.map(color::Profile::new),
                 ..Picture::from_rgba(d.pixels, if d.has_alpha { 32 } else { 24 })
             })
         }
@@ -145,13 +144,13 @@ pub fn load_from_rgba(pixels: RgbaImage) -> Picture {
 }
 
 fn load_native(path: &Path) -> Result<Picture, LoadError> {
-    if let Some(pic) = animated::load_animated(path)? {
-        return Ok(pic);
-    }
+    let mut partial = match animated::load_animated(path)? {
+        Sniffed::Animated(picture) => return Ok(picture),
+        Sniffed::Still { partial } => partial,
+    };
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     reader.limits(decode_limits());
-    let format = reader.format();
-    let is_tiff = format == Some(ImageFormat::Tiff);
+    let is_tiff = reader.format() == Some(ImageFormat::Tiff);
     let mut decoder = reader.into_decoder()?;
     // from_decoder allocates the whole buffer without consulting the limits: check it, plus the RGBA copy, first.
     let (w, h) = decoder.dimensions();
@@ -163,27 +162,19 @@ fn load_native(path: &Path) -> Result<Picture, LoadError> {
         // image's TiffDecoder::set_limits caps tag values to the pixel buffer size, dropping the ICC of small images: retry at the tiff crate's own limits.
         icc = std::fs::File::open(path).ok().and_then(|f| TiffDecoder::new(std::io::BufReader::new(f)).ok()).and_then(|mut d| metadata::read(&mut d).1);
     }
+    if is_tiff {
+        partial = std::fs::File::open(path).is_ok_and(|f| tiff::decoder::Decoder::new(std::io::BufReader::new(f)).is_ok_and(|d| d.more_images()));
+    }
     let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let bits = decoder.color_type().bits_per_pixel();
     let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(orientation);
     Ok(Picture {
         exif,
-        to_srgb: icc.as_deref().and_then(color::ToSrgb::new),
-        icc,
-        partial: has_more_images(path, format),
+        profile: icc.map(color::Profile::new),
+        partial,
         ..Picture::from_rgba(img.into_rgba8(), bits)
     })
-}
-
-/// A multi-page TIFF, or an animated PNG that cannot be played: only the first page or the default image is decoded.
-fn has_more_images(path: &Path, format: Option<ImageFormat>) -> bool {
-    let Ok(file) = std::fs::File::open(path).map(std::io::BufReader::new) else { return false };
-    match format {
-        Some(ImageFormat::Tiff) => tiff::decoder::Decoder::new(file).is_ok_and(|d| d.more_images()),
-        Some(ImageFormat::Png) => PngDecoder::new(file).and_then(|d| d.is_apng()).unwrap_or(false),
-        _ => false,
-    }
 }
 
 impl Picture {
@@ -195,8 +186,7 @@ impl Picture {
             bits_per_pixel,
             modified: false,
             exif: None,
-            icc: None,
-            to_srgb: None,
+            profile: None,
             partial: false,
             vector: None,
             display: None,
@@ -211,8 +201,7 @@ impl Picture {
             bits_per_pixel: 32,
             modified: false,
             exif: None,
-            icc: None,
-            to_srgb: None,
+            profile: None,
             partial: false,
             vector: None,
             display: None,
@@ -296,9 +285,14 @@ impl Picture {
         }
     }
 
-    /// `pixels` (a frame of this picture) in sRGB: what goes to the screen, the printer and the clipboard.
+    /// The conversion the pixels need to be shown; None when they are sRGB already.
+    pub fn to_srgb(&self) -> Option<&ToSrgb> {
+        self.profile.as_ref()?.to_srgb.as_ref()
+    }
+
+    /// `pixels` (a frame of this picture) in sRGB.
     pub fn in_srgb<'a>(&self, pixels: &'a RgbaImage) -> Cow<'a, RgbaImage> {
-        match &self.to_srgb {
+        match self.to_srgb() {
             Some(t) => Cow::Owned(t.convert(pixels)),
             None => Cow::Borrowed(pixels),
         }
@@ -333,6 +327,6 @@ impl Picture {
     }
 
     pub fn icc_profile(&self) -> Option<&[u8]> {
-        self.icc.as_deref()
+        self.profile.as_ref().map(|p| &p.icc[..])
     }
 }

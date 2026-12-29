@@ -29,6 +29,14 @@ pub fn buffer_of(pixels: &RgbaImage) -> Buffer {
     Buffer::clone_from_slice(pixels.as_raw(), pixels.width(), pixels.height())
 }
 
+/// Like `buffer_of` for `pixels`, a frame of `picture`, converted to sRGB when its profile asks for it.
+pub fn srgb_buffer(picture: &Picture, pixels: &RgbaImage) -> Buffer {
+    let Some(to_srgb) = picture.to_srgb() else { return buffer_of(pixels) };
+    let mut buffer = Buffer::new(pixels.width(), pixels.height());
+    to_srgb.convert_into(pixels, buffer.make_mut_bytes());
+    buffer
+}
+
 type FullSource = Box<dyn Fn() -> Option<Buffer>>;
 
 thread_local! {
@@ -291,9 +299,7 @@ impl ImageHost {
     pub fn crop_bounds(&self) -> Bounds {
         let Some(ui) = self.ui.upgrade() else { return Bounds::image((0, 0)) };
         let ((ox, oy), view_size) = self.area(&ui);
-        let units = self.units();
-        let above = viewport::inset((ui.get_view_width(), ui.get_view_height()), ui.global::<CropLayout>().get_bottom_inset());
-        let above = (above.0 * units, above.1 * units);
+        let above = self.above_panel(&ui);
         let s = self.state.borrow();
         let Some(view) = s.view else { return Bounds::image(s.raster) };
         let (x, y, _, _) = viewport::image_rect(view, s.image, view_size);
@@ -314,16 +320,16 @@ impl ImageHost {
         }
     }
 
-    /// Displays `pixels` at the fit zoom. Smaller levels are built on a worker thread and attached when ready.
+    /// Displays `picture` at the fit zoom. Smaller levels are built on a worker thread and attached when ready.
     pub fn show(&self, picture: &Picture) {
         *self.vector.borrow_mut() = picture.vector().cloned();
-        self.show_with(&picture.current_srgb(), picture.display_size(), picture.scalable(), true);
+        self.show_with(srgb_buffer(picture, picture.current()), picture.display_size(), picture.scalable(), true);
     }
 
     /// Like `show` for a picture that will be played: level 0 only, so `set_frame` can swap the pixels without a pyramid to rebuild.
-    pub fn show_animated(&self, pixels: &RgbaImage) {
+    pub fn show_animated(&self, picture: &Picture) {
         *self.vector.borrow_mut() = None;
-        self.show_with(pixels, pixels.dimensions(), false, false);
+        self.show_with(srgb_buffer(picture, picture.current()), picture.display_size(), false, false);
     }
 
     /// Replaces the displayed pixels of an animated picture, keeping zoom and offsets. Ignored when the size differs from the shown image.
@@ -341,16 +347,15 @@ impl ImageHost {
         }
     }
 
-    fn show_with(&self, pixels: &RgbaImage, display: (u32, u32), scalable: bool, pyramid: bool) {
-        let (w, h) = pixels.dimensions();
+    /// `buffer` is shared by level 0 and the pyramid worker (reference counted).
+    fn show_with(&self, buffer: Buffer, display: (u32, u32), scalable: bool, pyramid: bool) {
+        let (w, h) = (buffer.width(), buffer.height());
         if w == 0 || h == 0 {
             return self.clear();
         }
         self.drop_overlay();
         let sizes = if pyramid { level_sizes(w, h) } else { vec![(w, h)] };
         let first = first_displayable(&sizes);
-        // One copy of the pixels, shared by level 0 and the worker (reference counted).
-        let buffer = buffer_of(pixels);
         let mut levels = vec![None; sizes.len()];
         if first == 0 {
             levels[0] = Some(Image::from_rgba8(buffer.clone()));
@@ -444,14 +449,18 @@ impl ImageHost {
     /// The area the image is placed in (view units, see `view_units`): its top-left corner in the view and its size. While locked, the part above the
     /// cropper panel less `CROP_MARGIN` on each side.
     fn area(&self, ui: &MainWindow) -> ((f32, f32), (f32, f32)) {
-        let units = self.units();
-        let scaled = |(a, b): (f32, f32)| (a * units, b * units);
-        let view_size = (ui.get_view_width(), ui.get_view_height());
         if !self.locked.get() {
-            return ((0.0, 0.0), scaled(view_size));
+            let units = self.units();
+            return ((0.0, 0.0), (ui.get_view_width() * units, ui.get_view_height() * units));
         }
-        let (size, origin) = viewport::margin(viewport::inset(view_size, ui.global::<CropLayout>().get_bottom_inset()), CROP_MARGIN);
-        (scaled(origin), scaled(size))
+        let (size, origin) = viewport::margin(self.above_panel(ui), CROP_MARGIN);
+        (origin, size)
+    }
+
+    /// Size of the view above the cropper panel, in view units.
+    fn above_panel(&self, ui: &MainWindow) -> (f32, f32) {
+        let units = self.units();
+        viewport::inset((ui.get_view_width() * units, ui.get_view_height() * units), ui.global::<CropLayout>().get_bottom_inset() * units)
     }
 
     /// Removes the overlay; a render still in flight is dropped by the id change.

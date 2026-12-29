@@ -3,22 +3,14 @@ mod support;
 use support::*;
 use viewer_core::picture::{self, Flip, Rotate};
 
-/// Little-endian TIFF with `pages` 1x1 gray pages sharing the pixel at offset 8.
+/// TIFF with `pages` 1x1 gray pages.
 fn tiff_with_pages(pages: u32) -> Vec<u8> {
-    let tags: [(u16, u16, u32); 9] = [(256, 3, 1), (257, 3, 1), (258, 3, 8), (259, 3, 1), (262, 3, 1), (273, 4, 8), (277, 3, 1), (278, 3, 1), (279, 4, 1)];
-    let ifd_len = 2 + 12 * tags.len() as u32 + 4;
-    let mut out = [&b"II*\0"[..], &10u32.to_le_bytes(), &[128, 0]].concat();
-    for page in 1..=pages {
-        out.extend((tags.len() as u16).to_le_bytes());
-        for (tag, kind, value) in tags {
-            out.extend(tag.to_le_bytes());
-            out.extend(kind.to_le_bytes());
-            out.extend(1u32.to_le_bytes());
-            out.extend(value.to_le_bytes());
-        }
-        out.extend(if page < pages { 10 + page * ifd_len } else { 0 }.to_le_bytes());
+    let mut out = std::io::Cursor::new(Vec::new());
+    let mut enc = tiff::encoder::TiffEncoder::new(&mut out).unwrap();
+    for _ in 0..pages {
+        enc.write_image::<tiff::encoder::colortype::Gray8>(1, 1, &[128]).unwrap();
     }
-    out
+    out.into_inner()
 }
 
 #[test]
@@ -59,5 +51,6 @@ fn sixteen_bit_animated_png_is_shown_still_and_partial() {
 #[test]
 fn animated_png_with_one_frame_is_still() {
     let dir = fixture_dir();
-    assert!(!picture::load_path(&save_animated_png(&dir, "one.png", 1, 70, false)).unwrap().is_animated());
+    let pic = picture::load_path(&save_animated_png(&dir, "one.png", 1, 70, false)).unwrap();
+    assert!(!pic.is_animated() && !pic.partial());
 }

@@ -167,45 +167,20 @@ pub fn save_animated_webp(dir: &tempfile::TempDir, name: &str, frames: u32, dela
     write_bytes(dir, name, &enc.encode())
 }
 
-fn crc32(bytes: &[u8]) -> u32 {
-    !bytes.iter().fold(!0u32, |crc, &b| (0..8).fold(crc ^ u32::from(b), |c, _| (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg())))
-}
-
 /// Writes an animated PNG of `frames` 8x6 solid-color frames (see `anim_color`), each shown for `delay_ms`, with 16-bit channels when `deep`.
 pub fn save_animated_png(dir: &tempfile::TempDir, name: &str, frames: u32, delay_ms: u16, deep: bool) -> PathBuf {
-    let chunk = |kind: &[u8], data: &[u8]| {
-        let body = [kind, data].concat();
-        [&(data.len() as u32).to_be_bytes()[..], &body, &crc32(&body).to_be_bytes()].concat()
-    };
-    let (mut out, mut sequence) = (Vec::new(), 0u32);
-    let mut next = || {
-        sequence += 1;
-        (sequence - 1).to_be_bytes()
-    };
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, 8, 6);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(if deep { png::BitDepth::Sixteen } else { png::BitDepth::Eight });
+    enc.set_animated(frames, 0).unwrap();
+    enc.set_frame_delay(delay_ms, 1000).unwrap();
+    let mut writer = enc.write_header().unwrap();
     for i in 0..frames {
-        let img = image::DynamicImage::from(RgbaImage::from_pixel(8, 6, anim_color(i)));
-        let img = if deep { img.into_rgba16().into() } else { img };
-        let mut png = std::io::Cursor::new(Vec::new());
-        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
-        let png = png.into_inner();
-        if i == 0 {
-            // Signature and IHDR.
-            out.extend_from_slice(&png[..33]);
-            out.extend(chunk(b"acTL", &[frames.to_be_bytes(), [0; 4]].concat()));
-        }
-        // Width, height, x, y, delay in ms over 1000, dispose and blend.
-        let control = [&next()[..], &8u32.to_be_bytes(), &6u32.to_be_bytes(), &[0; 8], &delay_ms.to_be_bytes(), &1000u16.to_be_bytes(), &[0, 0]].concat();
-        out.extend(chunk(b"fcTL", &control));
-        let mut at = 33;
-        while at < png.len() {
-            let len = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
-            if &png[at + 4..at + 8] == b"IDAT" {
-                let data = &png[at + 8..at + 8 + len];
-                out.extend(if i == 0 { chunk(b"IDAT", data) } else { chunk(b"fdAT", &[&next()[..], data].concat()) });
-            }
-            at += len + 12;
-        }
+        // A byte written twice is the same level in 16 bits.
+        let bytes = RgbaImage::from_pixel(8, 6, anim_color(i)).into_raw();
+        writer.write_image_data(&bytes.iter().flat_map(|&b| std::iter::repeat_n(b, 1 + usize::from(deep))).collect::<Vec<_>>()).unwrap();
     }
-    out.extend(chunk(b"IEND", &[]));
+    writer.finish().unwrap();
     write_bytes(dir, name, &out)
 }

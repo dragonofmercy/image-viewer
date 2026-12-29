@@ -13,28 +13,36 @@ use super::{Frame, LoadError, Picture};
 const MIN_DELAY_MS: u32 = 20;
 const DEFAULT_DELAY_MS: u32 = 100;
 
-/// Decodes every composited frame of a GIF, animated WebP or animated PNG, sniffed from the file content. `None` means any other file, or a still
-/// WebP or PNG: the caller decodes it normally.
-pub(super) fn load_animated(path: &Path) -> Result<Option<Picture>, LoadError> {
+pub(super) enum Sniffed {
+    Animated(Picture),
+    /// Any other file, or a still WebP or PNG: the caller decodes it normally. `partial`: it has an animation that cannot be played.
+    Still {
+        partial: bool,
+    },
+}
+
+/// Decodes every composited frame of a GIF, animated WebP or animated PNG, sniffed from the file content.
+pub(super) fn load_animated(path: &Path) -> Result<Sniffed, LoadError> {
+    let still = Ok(Sniffed::Still { partial: false });
     let mut input = BufReader::new(File::open(path)?);
     let mut magic = [0u8; 12];
     let n = input.read(&mut magic)?;
     input.rewind()?;
     let magic = &magic[..n];
     if magic.starts_with(b"GIF8") {
-        collect(GifDecoder::new(input)?, |d| Ok(d.into_frames())).map(Some)
+        collect(GifDecoder::new(input)?, |d| Ok(d.into_frames())).map(Sniffed::Animated)
     } else if magic.len() == 12 && &magic[..4] == b"RIFF" && &magic[8..] == b"WEBP" {
         let decoder = WebPDecoder::new(input)?;
-        if decoder.has_animation() { collect(decoder, |d| Ok(d.into_frames())).map(Some) } else { Ok(None) }
+        if decoder.has_animation() { collect(decoder, |d| Ok(d.into_frames())).map(Sniffed::Animated) } else { still }
     } else if magic.starts_with(b"\x89PNG\r\n\x1a\n") {
         let decoder = PngDecoder::with_limits(input, super::decode_limits())?;
         if !decoder.is_apng()? {
-            return Ok(None);
+            return still;
         }
-        // An animation the decoder refuses (16-bit) or that has a single frame is shown as its still image.
-        Ok(collect(decoder, |d| Ok(d.apng()?.into_frames())).ok().filter(Picture::is_animated))
+        // An animation the decoder refuses (16-bit) is shown as its still image.
+        Ok(collect(decoder, |d| Ok(d.apng()?.into_frames())).map_or(Sniffed::Still { partial: true }, Sniffed::Animated))
     } else {
-        Ok(None)
+        still
     }
 }
 
@@ -79,8 +87,7 @@ fn collect<'a, D: ImageDecoder>(mut decoder: D, into_frames: impl FnOnce(D) -> I
         bits_per_pixel: bits,
         modified: false,
         exif,
-        to_srgb: icc.as_deref().and_then(super::color::ToSrgb::new),
-        icc,
+        profile: icc.map(super::color::Profile::new),
         partial: false,
         vector: None,
         display: None,

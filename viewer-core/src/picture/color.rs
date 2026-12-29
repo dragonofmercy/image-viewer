@@ -5,14 +5,26 @@ use std::sync::Arc;
 use image::RgbaImage;
 use moxcms::{ColorProfile, Layout, Transform8BitExecutor, TransformOptions};
 
-pub(super) struct ToSrgb(Arc<Transform8BitExecutor>);
+/// The embedded profile, with its conversion when its colors differ from sRGB.
+pub(super) struct Profile {
+    pub(super) icc: Vec<u8>,
+    pub(super) to_srgb: Option<ToSrgb>,
+}
+
+impl Profile {
+    pub(super) fn new(icc: Vec<u8>) -> Profile {
+        Profile { to_srgb: ToSrgb::new(&icc), icc }
+    }
+}
+
+pub struct ToSrgb(Arc<Transform8BitExecutor>);
 
 /// Channel difference under which a profile counts as sRGB: most photos carry one, and converting them would only cost time.
 const SAME: u8 = 2;
 
 impl ToSrgb {
     /// None when the profile is unusable (the pixels are then shown as they are) or is sRGB itself.
-    pub(super) fn new(icc: &[u8]) -> Option<ToSrgb> {
+    fn new(icc: &[u8]) -> Option<ToSrgb> {
         let profile = ColorProfile::new_from_slice(icc).ok()?;
         let transform = profile.create_transform_8bit(Layout::Rgba, &ColorProfile::new_srgb(), Layout::Rgba, TransformOptions::default()).ok()?;
         let steps = || (0..=255u8).step_by(51);
@@ -22,9 +34,14 @@ impl ToSrgb {
         probe.iter().zip(&out).any(|(a, b)| a.abs_diff(*b) > SAME).then_some(ToSrgb(transform))
     }
 
-    /// Runs on every core: this is called on the UI thread each time a picture is shown.
     pub(super) fn convert(&self, pixels: &RgbaImage) -> RgbaImage {
         let mut out = RgbaImage::new(pixels.width(), pixels.height());
+        self.convert_into(pixels, &mut out);
+        out
+    }
+
+    /// Writes the converted RGBA bytes to `out`, of the same length. Runs on every core: this is called on the UI thread each time a picture is shown.
+    pub fn convert_into(&self, pixels: &RgbaImage, out: &mut [u8]) {
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
         let chunk = pixels.as_raw().len().div_ceil(4 * threads).max(64 * 1024) * 4;
         std::thread::scope(|s| {
@@ -37,7 +54,6 @@ impl ToSrgb {
                 });
             }
         });
-        out
     }
 }
 

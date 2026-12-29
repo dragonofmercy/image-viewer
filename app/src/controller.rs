@@ -19,7 +19,7 @@ use viewer_core::settings::Settings;
 use crate::crop::{self, Handle, Sel};
 use crate::document::{CropSession, Document, Loader, PictureCache, Route, Saver, Source, Stamp, frame_delay, next_icon_index, quality_for, reveal_offset, save_route, stamp};
 use crate::file_info;
-use crate::image_host::{ImageHost, buffer_of};
+use crate::image_host::{ImageHost, buffer_of, srgb_buffer};
 use crate::win::{clipboard, dialogs, locale, photo_print, print, shell};
 use crate::{AppState, Commands, IconSizeItem, MainWindow, frame, ui_state, window_title};
 use windows::Win32::Foundation::HWND;
@@ -116,7 +116,8 @@ impl Controller {
             let c = weak.upgrade()?;
             // Not available while a caller holds the document or took the picture out: the host then shows a smaller level.
             let doc = c.doc.try_borrow().ok()?;
-            Some(buffer_of(&doc.picture.as_ref()?.current_srgb()))
+            let picture = doc.picture.as_ref()?;
+            Some(srgb_buffer(picture, picture.current()))
         });
         let commands = ui.global::<Commands>();
         let c = &controller;
@@ -391,7 +392,7 @@ impl Controller {
         let picture = self.doc.borrow_mut().picture.take();
         let show_start = requested.map(|_| Instant::now());
         match &picture {
-            Some(p) if p.is_animated() => self.host.show_animated(&p.current_srgb()),
+            Some(p) if p.is_animated() => self.host.show_animated(p),
             Some(p) => self.host.show(p),
             None => self.host.clear(),
         }
@@ -653,7 +654,7 @@ impl Controller {
         let animated = picture.is_animated();
         if animated {
             self.stop_animation();
-            self.host.show_animated(&picture.current_srgb());
+            self.host.show_animated(&picture);
         } else {
             self.host.show(&picture);
         }
@@ -974,7 +975,7 @@ impl Controller {
             let Some(p) = doc.picture.as_ref().filter(|p| p.is_animated()) else { return };
             let frames = p.frames();
             let index = if index < frames.len() { index } else { 0 };
-            (index, buffer_of(&p.in_srgb(&frames[index].pixels)))
+            (index, srgb_buffer(p, &frames[index].pixels))
         };
         self.host.set_frame(buffer.1);
         self.schedule_frame(buffer.0);
