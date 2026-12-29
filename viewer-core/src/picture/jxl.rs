@@ -12,7 +12,7 @@ use image::{DynamicImage, ImageBuffer, RgbImage, RgbaImage};
 use jxl_oxide::{AllocTracker, EnumColourEncoding, JxlImage, RenderingIntent};
 use libloading::Library;
 
-use super::LoadError;
+use super::{LoadError, native};
 
 pub(crate) struct JxlDecoded {
     pub pixels: RgbaImage,
@@ -141,16 +141,7 @@ fn api() -> Result<&'static Api, String> {
 }
 
 fn load_api() -> Result<Api, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let open = |name: &str| {
-        let path = exe.with_file_name(name);
-        if !path.is_file() {
-            return Err(format!("{name} not found"));
-        }
-        // SAFETY: loading by absolute path the libjxl build shipped with the app (its brotli and cms DLLs sit beside the exe); its initializers are trusted.
-        unsafe { Library::new(&path) }.map_err(|e| format!("{name}: {e}"))
-    };
-    let (jxl, threads) = (open("jxl.dll")?, open("jxl_threads.dll")?);
+    let (jxl, threads) = (native::load("jxl.dll")?, native::load("jxl_threads.dll")?);
     macro_rules! sym {
         ($lib:ident, $name:literal) => {
             // SAFETY: the field type this is assigned to matches the 0.13.0 header prototype of $name.

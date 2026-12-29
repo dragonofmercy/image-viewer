@@ -1,6 +1,6 @@
 # Native runtime DLLs
 
-Loaded at runtime by `viewer-core`: `src\picture\heif.rs` for HEIC / HEIF / AVIF, `src\picture\jxl.rs` to write JPEG XL. `viewer-core\build.rs` copies every `*.dll` here next to the built binaries and test executables.
+Loaded at runtime by `viewer-core`: `src\picture\heif.rs` for HEIC / HEIF / AVIF, `src\picture\jxl.rs` to write JPEG XL. `viewer-core\build.rs` copies every `*.dll` here next to the built binaries; debug test executables load them from this folder.
 
 | File | Version | Source | SHA-256 |
 |------|---------|--------|---------|
@@ -19,4 +19,4 @@ Loaded at runtime by `viewer-core`: `src\picture\heif.rs` for HEIC / HEIF / AVIF
 
 The FFI in `heif.rs` follows the libheif 1.20.2 C headers. Upgrading this DLL means re-checking those prototypes and enum values.
 
-`jxl.rs` loads `jxl.dll` and `jxl_threads.dll`; `jxl.dll` itself loads `jxl_cms.dll` and the brotli DLLs from the exe folder; JPEG XL decoding stays in pure Rust (jxl-oxide). The FFI in `jxl.rs` follows the libjxl 0.13.0 headers, including the `JxlBasicInfo`, `JxlColorEncoding` and `JxlPixelFormat` layouts: re-check them on an upgrade.
+`jxl.rs` loads `jxl.dll` and `jxl_threads.dll`; `jxl.dll` itself loads `jxl_cms.dll` and the brotli DLLs from its own folder; JPEG XL decoding stays in pure Rust (jxl-oxide). The FFI in `jxl.rs` follows the libjxl 0.13.0 headers, including the `JxlBasicInfo`, `JxlColorEncoding` and `JxlPixelFormat` layouts: re-check them on an upgrade.

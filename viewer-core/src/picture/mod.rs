@@ -14,6 +14,7 @@ mod heif;
 mod ico;
 mod jxl;
 mod metadata;
+mod native;
 mod save;
 mod shooting;
 mod svg;

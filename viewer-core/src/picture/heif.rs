@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use image::RgbaImage;
 use libloading::Library;
 
-use super::LoadError;
+use super::{LoadError, native};
 
 const COLORSPACE_RGB: c_int = 1;
 const CHROMA_INTERLEAVED_RGB: c_int = 10;
@@ -71,12 +71,7 @@ fn api() -> Result<&'static Api, LoadError> {
 }
 
 fn load_api() -> Result<Api, String> {
-    let path = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("libheif.dll");
-    if !path.is_file() {
-        return Err("libheif.dll not found".into());
-    }
-    // SAFETY: loading by absolute path the libheif build shipped with the app; its initializers are trusted.
-    let lib = unsafe { Library::new(&path) }.map_err(|e| format!("libheif.dll: {e}"))?;
+    let lib = native::load("libheif.dll")?;
     macro_rules! sym {
         ($name:literal) => {
             // SAFETY: the field type this is assigned to matches the 1.20.2 header prototype of $name.
