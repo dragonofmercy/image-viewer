@@ -13,7 +13,7 @@ fn load_unsupported_extension_is_error() {
 #[test]
 fn load_native_format_reports_dimensions() {
     let dir = fixture_dir();
-    for name in ["a.png", "a.jpg", "a.bmp", "a.gif", "a.tiff", "a.webp", "a.tga"] {
+    for name in ["a.png", "a.jpg", "a.jfif", "a.bmp", "a.gif", "a.tiff", "a.webp", "a.tga"] {
         let p = save_sample(&dir, name, 4, 2);
         let pic = picture::load_path(&p).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!((pic.width(), pic.height()), (4, 2), "{name}");

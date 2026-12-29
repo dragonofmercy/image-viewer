@@ -108,7 +108,7 @@ pub struct Picture {
 pub fn load_path(path: &Path) -> Result<Picture, LoadError> {
     let ext = extension_of(path).unwrap_or_default();
     match ext.as_str() {
-        ".jpg" | ".jpeg" | ".bmp" | ".png" | ".gif" | ".tif" | ".tiff" | ".tga" | ".webp" => load_native(path),
+        ".jpg" | ".jpeg" | ".jfif" | ".bmp" | ".png" | ".gif" | ".tif" | ".tiff" | ".tga" | ".webp" => load_native(path),
         ".svg" => {
             let (raster, vector) = svg::load_svg(path)?;
             Ok(Picture {

@@ -15,7 +15,7 @@
   <a href="https://ko-fi.com/dragonofmercy"><img src="https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?logo=kofi&logoColor=white" alt="Donate"></a>
 </p>
 
-Image extensions supported: jpg, jpeg, bmp, png, gif, tif, tiff, tga, ico, webp, svg, jxl (JPEG XL), avif, heic and heif. Nothing to install: every format is decoded by the app itself.
+Image extensions supported: jpg, jpeg, jfif, bmp, png, gif, tif, tiff, tga, ico, webp, svg, jxl (JPEG XL), avif, heic and heif. Nothing to install: every format is decoded by the app itself.
 
 ![](/.github/screen.webp)
 

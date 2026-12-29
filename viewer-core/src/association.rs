@@ -112,7 +112,7 @@ pub fn open_with_progids_key_path(ext: &str) -> String {
 
 pub fn label_for(ext: &str) -> &'static str {
     match ext.to_ascii_lowercase().as_str() {
-        ".jpg" | ".jpeg" => "JPEG image",
+        ".jpg" | ".jpeg" | ".jfif" => "JPEG image",
         ".bmp" => "Bitmap image",
         ".png" => "PNG image",
         ".gif" => "GIF image",

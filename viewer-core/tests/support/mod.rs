@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use image::{DynamicImage, RgbaImage};
+use viewer_core::files::{extension_of, normalize_extension};
 
 pub fn fixture_dir() -> tempfile::TempDir {
     tempfile::tempdir().expect("create temp dir")
@@ -17,7 +18,7 @@ pub fn sample_image(w: u32, h: u32) -> RgbaImage {
 pub fn save_sample(dir: &tempfile::TempDir, name: &str, w: u32, h: u32) -> PathBuf {
     let path = dir.path().join(name);
     let img = DynamicImage::ImageRgba8(sample_image(w, h));
-    let img = if name.to_ascii_lowercase().ends_with(".jpg") { DynamicImage::ImageRgb8(img.to_rgb8()) } else { img };
+    let img = if extension_of(&path).is_some_and(|e| normalize_extension(&e) == ".jpg") { DynamicImage::ImageRgb8(img.to_rgb8()) } else { img };
     img.save(&path).expect("save sample");
     path
 }

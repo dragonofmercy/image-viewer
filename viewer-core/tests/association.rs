@@ -38,7 +38,9 @@ fn entries_to_write_registers_an_open_command_for_every_supported_extension() {
 #[test]
 fn entries_to_write_labels_each_prog_id_and_points_its_icon_at_the_exe() {
     let entries = build_plan().entries_to_write();
-    assert!(entries.iter().any(|e| e.key_path == prog_id_key_path(".jpg") && e.value_name.is_none() && e.value == "JPEG image"));
+    for extension in [".jpg", ".jfif"] {
+        assert!(entries.iter().any(|e| e.key_path == prog_id_key_path(extension) && e.value_name.is_none() && e.value == "JPEG image"), "{extension}");
+    }
     assert!(entries.iter().any(|e| e.key_path == prog_id_key_path(".svg") && e.value_name.is_none() && e.value == "SVG image"));
     for extension in SUPPORTED_FILE_TYPES {
         let icon_key = format!(r"{}\DefaultIcon", prog_id_key_path(extension));
