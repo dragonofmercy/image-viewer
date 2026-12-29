@@ -32,9 +32,7 @@ pub(super) fn load_animated(path: &Path) -> Result<Option<Picture>, LoadError> {
             return Ok(None);
         }
         // An animation the decoder refuses (16-bit) or that has a single frame is shown as its still image.
-        let animated = collect(decoder, |d| Ok(d.apng()?.into_frames())).ok().filter(Picture::is_animated);
-        // The PNG encoder writes one frame only.
-        Ok(animated.map(|p| Picture { partial: true, ..p }))
+        Ok(collect(decoder, |d| Ok(d.apng()?.into_frames())).ok().filter(Picture::is_animated))
     } else {
         Ok(None)
     }

@@ -95,7 +95,7 @@ pub struct Picture {
     icc: Option<Vec<u8>>,
     /// Set when `icc` is a profile whose colors differ from sRGB. The pixels stay as decoded, so a save with the profile loses nothing.
     to_srgb: Option<color::ToSrgb>,
-    /// Writing the file back would drop pages or frames: they were not loaded, or the format's encoder writes only one.
+    /// The file holds more pages or frames than were loaded.
     partial: bool,
     /// Kept only while an SVG is unedited.
     vector: Option<VectorSource>,

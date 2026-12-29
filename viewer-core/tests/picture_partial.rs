@@ -35,11 +35,11 @@ fn multi_page_tiff_is_partial_until_saved() {
 }
 
 #[test]
-fn animated_png_plays_and_is_partial() {
+fn animated_png_plays_and_saves() {
     let dir = fixture_dir();
     assert!(!picture::load_path(&save_sample(&dir, "still.png", 4, 3)).unwrap().partial());
     let mut pic = picture::load_path(&save_animated_png(&dir, "anim.png", 3, 70, false)).unwrap();
-    assert!(pic.is_animated() && pic.partial());
+    assert!(pic.is_animated() && !pic.partial());
     let frames: Vec<_> = pic.frames().iter().map(|f| (f.delay_ms, *f.pixels.get_pixel(7, 5))).collect();
     assert_eq!(frames, (0..3).map(|i| (70, anim_color(i))).collect::<Vec<_>>());
     // Saved as GIF, the animation survives.

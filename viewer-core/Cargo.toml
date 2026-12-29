@@ -10,6 +10,7 @@ jxl-oxide = { version = "0.12.6", features = ["moxcms"] }
 kamadak-exif = "0.6.2"
 libloading = "0.9.1"
 moxcms = "0.8.1"
+png = "0.18.1"
 resvg = "0.50.0"
 roxmltree = "0.21.2"
 tempfile = "3.27.0"
