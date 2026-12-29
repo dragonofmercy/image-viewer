@@ -137,7 +137,19 @@ impl Picture {
     }
 
     fn encode(&self, ext: &str, quality: u8, out: &mut (impl Write + Seek)) -> Result<(), SaveError> {
-        let frames = self.frames();
+        // These formats are written without the profile: the pixels must be sRGB by themselves.
+        let converted: Vec<Frame> = match &self.to_srgb {
+            Some(t) if matches!(ext, ".bmp" | ".tga" | ".gif" | ".jxl") => self
+                .frames()
+                .iter()
+                .map(|f| Frame {
+                    pixels: t.convert(&f.pixels),
+                    delay_ms: f.delay_ms,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let frames = if converted.is_empty() { self.frames() } else { &converted };
         let pixels: &RgbaImage = &frames[0].pixels;
         let (w, h) = pixels.dimensions();
         match ext {

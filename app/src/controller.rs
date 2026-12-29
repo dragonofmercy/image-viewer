@@ -116,7 +116,7 @@ impl Controller {
             let c = weak.upgrade()?;
             // Not available while a caller holds the document or took the picture out: the host then shows a smaller level.
             let doc = c.doc.try_borrow().ok()?;
-            Some(buffer_of(doc.picture.as_ref()?.current()))
+            Some(buffer_of(&doc.picture.as_ref()?.current_srgb()))
         });
         let commands = ui.global::<Commands>();
         let c = &controller;
@@ -391,7 +391,7 @@ impl Controller {
         let picture = self.doc.borrow_mut().picture.take();
         let show_start = requested.map(|_| Instant::now());
         match &picture {
-            Some(p) if p.is_animated() => self.host.show_animated(p.current()),
+            Some(p) if p.is_animated() => self.host.show_animated(&p.current_srgb()),
             Some(p) => self.host.show(p),
             None => self.host.clear(),
         }
@@ -653,7 +653,7 @@ impl Controller {
         let animated = picture.is_animated();
         if animated {
             self.stop_animation();
-            self.host.show_animated(picture.current());
+            self.host.show_animated(&picture.current_srgb());
         } else {
             self.host.show(&picture);
         }
@@ -821,7 +821,7 @@ impl Controller {
         let (pixels, name) = {
             let doc = self.doc.borrow();
             let Some(picture) = doc.picture.as_ref() else { return };
-            (picture.current().clone(), self.print_name(&doc))
+            (picture.current_srgb().into_owned(), self.print_name(&doc))
         };
         if let Some(Err(e)) = self.exclusive(move || print::print(hwnd, pixels, &name)) {
             eprintln!("cannot print the image: {e}");
@@ -848,7 +848,7 @@ impl Controller {
         if let Some(path) = doc.path.as_deref().filter(|p| !picture.modified() && photo_print::prints_as_is(p) && exists(p)) {
             return Ok(path.to_path_buf());
         }
-        photo_print::write_temp(picture.current(), &self.print_name(&doc))
+        photo_print::write_temp(&picture.current_srgb(), &self.print_name(&doc))
     }
 
     /// Job and file name of a print: the file's name, or the pasted-content text.
@@ -974,7 +974,7 @@ impl Controller {
             let Some(p) = doc.picture.as_ref().filter(|p| p.is_animated()) else { return };
             let frames = p.frames();
             let index = if index < frames.len() { index } else { 0 };
-            (index, buffer_of(&frames[index].pixels))
+            (index, buffer_of(&p.in_srgb(&frames[index].pixels)))
         };
         self.host.set_frame(buffer.1);
         self.schedule_frame(buffer.0);

@@ -4878,6 +4878,7 @@ dependencies = [
  "jxl-oxide",
  "kamadak-exif",
  "libloading 0.9.1",
+ "moxcms",
  "resvg 0.50.0",
  "roxmltree 0.21.2",
  "tempfile",

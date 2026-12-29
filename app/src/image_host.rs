@@ -317,7 +317,7 @@ impl ImageHost {
     /// Displays `pixels` at the fit zoom. Smaller levels are built on a worker thread and attached when ready.
     pub fn show(&self, picture: &Picture) {
         *self.vector.borrow_mut() = picture.vector().cloned();
-        self.show_with(picture.current(), picture.display_size(), picture.scalable(), true);
+        self.show_with(&picture.current_srgb(), picture.display_size(), picture.scalable(), true);
     }
 
     /// Like `show` for a picture that will be played: level 0 only, so `set_frame` can swap the pixels without a pyramid to rebuild.

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fmt;
 use std::path::Path;
 
@@ -8,6 +9,7 @@ use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Li
 use crate::files::extension_of;
 
 mod animated;
+mod color;
 mod heif;
 mod ico;
 mod jxl;
@@ -91,6 +93,8 @@ pub struct Picture {
     modified: bool,
     exif: Option<Vec<u8>>,
     icc: Option<Vec<u8>>,
+    /// Set when `icc` is a profile whose colors differ from sRGB. The pixels stay as decoded, so a save with the profile loses nothing.
+    to_srgb: Option<color::ToSrgb>,
     /// The file holds more pages or frames than were loaded.
     partial: bool,
     /// Kept only while an SVG is unedited.
@@ -117,6 +121,7 @@ pub fn load_path(path: &Path) -> Result<Picture, LoadError> {
             let d = heif::decode_heif(&std::fs::read(path)?)?;
             Ok(Picture {
                 exif: d.exif,
+                to_srgb: d.icc.as_deref().and_then(color::ToSrgb::new),
                 icc: d.icc,
                 ..Picture::from_rgba(d.pixels, if d.has_alpha { 32 } else { 24 })
             })
@@ -164,6 +169,7 @@ fn load_native(path: &Path) -> Result<Picture, LoadError> {
     img.apply_orientation(orientation);
     Ok(Picture {
         exif,
+        to_srgb: icc.as_deref().and_then(color::ToSrgb::new),
         icc,
         partial: has_more_images(path, format),
         ..Picture::from_rgba(img.into_rgba8(), bits)
@@ -190,6 +196,7 @@ impl Picture {
             modified: false,
             exif: None,
             icc: None,
+            to_srgb: None,
             partial: false,
             vector: None,
             display: None,
@@ -205,6 +212,7 @@ impl Picture {
             modified: false,
             exif: None,
             icc: None,
+            to_srgb: None,
             partial: false,
             vector: None,
             display: None,
@@ -288,12 +296,26 @@ impl Picture {
         }
     }
 
-    /// Top-down BGRA with straight alpha, as the clipboard path expects.
+    /// `pixels` (a frame of this picture) in sRGB: what goes to the screen, the printer and the clipboard.
+    pub fn in_srgb<'a>(&self, pixels: &'a RgbaImage) -> Cow<'a, RgbaImage> {
+        match &self.to_srgb {
+            Some(t) => Cow::Owned(t.convert(pixels)),
+            None => Cow::Borrowed(pixels),
+        }
+    }
+
+    /// `current` in sRGB.
+    pub fn current_srgb(&self) -> Cow<'_, RgbaImage> {
+        self.in_srgb(self.current())
+    }
+
+    /// Top-down sRGB BGRA with straight alpha, as the clipboard path expects.
     pub fn bgra_pixels(&self) -> (Vec<u8>, u32, u32) {
-        let img = self.current();
-        let mut bytes = img.as_raw().clone();
+        let img = self.current_srgb().into_owned();
+        let (w, h) = img.dimensions();
+        let mut bytes = img.into_raw();
         bytes.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p.swap(0, 2));
-        (bytes, img.width(), img.height())
+        (bytes, w, h)
     }
 
     pub fn modified(&self) -> bool {

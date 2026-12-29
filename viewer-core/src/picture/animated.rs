@@ -70,6 +70,7 @@ fn collect<'a, D: ImageDecoder + AnimationDecoder<'a>>(mut decoder: D) -> Result
         bits_per_pixel: bits,
         modified: false,
         exif,
+        to_srgb: icc.as_deref().and_then(super::color::ToSrgb::new),
         icc,
         partial: false,
         vector: None,
