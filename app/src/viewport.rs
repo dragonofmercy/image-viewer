@@ -1,4 +1,4 @@
-//! Zoom and pan math of the image view (`ScrollViewer` semantics of 1.x). All sizes are logical px, every function is total.
+//! Zoom and pan math of the image view (`ScrollViewer` semantics of 1.x). Sizes are in the caller's view units (physical px for a bitmap, logical px for a scalable picture), every function is total.
 //! `View.offset_*` is the scroll offset: the image is centered on an axis where it is smaller than the view, and the offset is then 0.
 
 use viewer_core::format::round_to_ten;

@@ -54,6 +54,11 @@ export component MainWindow inherits Window {
     callback view-wheel(float, length, length);
     callback view-drag(length, length);
     callback view-resized();
+    // One physical pixel: changes with the scale factor, even when the logical size of the view does not (window moved to another monitor).
+    property <length> physical-pixel: 1phx;
+    changed physical-pixel => {
+        root.view-resized();
+    }
     // Document state, driven by controller.rs.
     in property <bool> loading;
     in property <bool> error-visible;
