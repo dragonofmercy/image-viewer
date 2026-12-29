@@ -44,6 +44,8 @@ cargo build --release
 
 The runnable exe is `target\release\ImageViewer.exe`. The DLLs from `native\` must stay next to the exe: the C++ runtime is needed to start the app, libheif to open heic, heif and avif files, libjxl to save as JPEG XL.
 
+Before you open a pull request, run `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check`.
+
 ## How to install
 
 **Requirements**: Windows 10 1809 or later (x64). The app is self-contained, nothing to install first.
